@@ -128,12 +128,25 @@ def preflight(model_dir):
     cc = torch.cuda.get_device_capability()
     print("device        :", torch.cuda.get_device_name(0), "cc", cc)
 
-    # A real GPU compute op -- catches a driver/runtime mismatch that is_available() misses.
+    # Report what the DRIVER supports next to what torch was built for, so a cu130 env on a
+    # 535 node ("driver too old, found 12020") is distinguishable from a dtype problem.
     try:
-        x = torch.randn(2048, device="cuda", dtype=torch.bfloat16)
+        import ctypes
+        _v = ctypes.c_int()
+        ctypes.CDLL("libcuda.so.1").cuDriverGetVersion(ctypes.byref(_v))
+        print(f"driver_cuda   : {_v.value // 1000}.{(_v.value % 1000) // 10} (torch built for {torch.version.cuda})")
+    except OSError as e:
+        print(f"driver_cuda   : unknown ({e})")
+
+    # A real GPU compute op -- catches a driver/runtime mismatch that is_available() misses.
+    # Use the dtype the device actually serves in: bf16 needs sm80+; Turing/Volta serve fp16
+    # (--dtype half). A bf16 op on cc<8.0 would turn a dtype limit into a false "driver" FAIL.
+    gdt = torch.bfloat16 if cc >= (8, 0) else torch.float16
+    try:
+        x = torch.randn(2048, device="cuda", dtype=gdt)
         _ = float((x @ x).item())
         torch.cuda.synchronize()
-        print("gpu_compute   : bf16 matvec OK")
+        print(f"gpu_compute   : {str(gdt).replace('torch.', '')} matvec OK")
     except Exception as e:  # noqa: BLE001 -- report any GPU compute failure verbatim
         print(f"PREFLIGHT FAIL: gpu compute -> {type(e).__name__}: {e}")
         return 1
