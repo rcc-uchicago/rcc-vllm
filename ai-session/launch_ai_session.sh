@@ -173,6 +173,21 @@ esac
 EAGER_FLAG=""
 if [ "${ENFORCE_EAGER}" = "1" ]; then EAGER_FLAG="--enforce-eager"; fi
 
+# Hybrid Gated-DeltaNet models keep one Mamba cache block per decoding sequence, and
+# CUDA graph capture refuses to start when vLLM's default max_num_seqs (256) exceeds
+# the blocks left after weights + graphs. qwen3.6_35B on ONE A100 40GB has 245
+# (job 64950433: "max_num_seqs (256) exceeds available Mamba cache blocks (245)").
+# 128 is far above what one person's session runs concurrently. Same fix as the 122B
+# (--max-num-seqs 384, job 53742253, CHANGELOG.md).
+MAX_NUM_SEQS=${MAX_NUM_SEQS:-}
+if [ -z "${MAX_NUM_SEQS}" ]; then
+  case "${MODEL_KEY}" in
+    qwen3.6*) MAX_NUM_SEQS=128 ;;
+  esac
+fi
+SEQS_FLAG=""
+[ -n "${MAX_NUM_SEQS}" ] && SEQS_FLAG="--max-num-seqs ${MAX_NUM_SEQS}"
+
 # Agent-client mode: enable server-side tool calling (opencode/Cline need it;
 # Open WebUI and aider do NOT) and widen context. Pick the parser by model.
 # NOTE: this changes the production serve config; throughput rates measured by
@@ -183,10 +198,39 @@ if [ "${ENFORCE_EAGER}" = "1" ]; then EAGER_FLAG="--enforce-eager"; fi
 # -- serving a Qwen3.5-family model there reserves GPUs, fails on load, and FLOOR-BILLS
 # the user. Those models serve on vllm-serve-cu129 (vLLM 0.26.0, cu129), the env every
 # model-refresh Gate-1/2 run used. Everything else keeps the proven 0.10.2 path.
+#
+# The cu129 env also needs the node setup tools/serve_cu129.sbatch has always done
+# (proven there; it was missing here). Without it, FlashInfer's first-use JIT of its
+# sampling kernels (on any GPU arch with no cached build, e.g. A100/sm80) cannot find
+# nvcc: CUDA_HOME is unset, so it falls back to CUDA_PATH, which the default Anaconda
+# module sets to /software/python-anaconda-2020.11-el8-x86_64 -- copied into the job by
+# --export=ALL -- and the engine dies with "Ninja build failed ... nvcc: No such file"
+# after the weights load (job 64946933, qwen3.6_35B on beagle3-0005).
+CU129_MODULES=""
+CU129_ENV_EXPORTS=""
+JIT_CACHE=""
 case "${MODEL_KEY}" in
   qwen3.5*|qwen3.6*|qwen3.8*|gemma4*)
     ENV_PATH=/project/rcc/mehta5/conda-envs/vllm-serve-cu129
     echo "[launch] model ${MODEL_KEY} requires vLLM 0.26.0; ENV_PATH=${ENV_PATH}" >&2
+    # 1. real CUDA toolkit + host compiler for the JIT builds.
+    CU129_MODULES="cuda/12.8 gcc/12.2.0"
+    # Compile caches persist per user under the state dir: not $HOME (35 GB quota;
+    # a full home killed job 53061850) and not node-local /tmp (recompiling every
+    # job blew vLLM's 600 s engine timeout on A100, job 53539504).
+    JIT_CACHE="${STATE_BASE}/jit_cache"
+    mkdir -p "${JIT_CACHE}/flashinfer" "${JIT_CACHE}/triton"
+    # Escaped \$ = evaluated on the compute node, inside the job.
+    CU129_ENV_EXPORTS="unset CUDA_PATH
+export CUDA_HOME=\$(dirname \$(dirname \$(command -v nvcc)))
+# 2. the env's libstdc++ (CXXABI_1.3.15) must beat el8 /lib64 and the gcc module's
+export LD_LIBRARY_PATH=${ENV_PATH}/lib:\${LD_LIBRARY_PATH:-}
+# 3. DeepGEMM's FP8 JIT needs a driver-API symbol driver 535 lacks
+export VLLM_USE_DEEP_GEMM=0 VLLM_MOE_USE_DEEP_GEMM=0
+export FLASHINFER_WORKSPACE_BASE=${JIT_CACHE}/flashinfer TRITON_CACHE_DIR=${JIT_CACHE}/triton
+# a cold first compile on a new GPU arch can exceed vLLM's 600 s default
+export VLLM_ENGINE_READY_TIMEOUT_S=\${VLLM_ENGINE_READY_TIMEOUT_S:-2400}
+echo \"[job] cu129 setup: CUDA_HOME=\$CUDA_HOME\" >&2"
     ;;
 esac
 
@@ -316,9 +360,10 @@ unset TMPDIR SLURM_TMPDIR
 export TMPDIR=/tmp/\${USER}_\${SLURM_JOB_ID}
 mkdir -p "\$TMPDIR"
 
-module load python/miniforge-25.3.0
+module load python/miniforge-25.3.0 ${CU129_MODULES}
 eval "\$(mamba shell hook --shell bash)"
 mamba activate ${ENV_PATH}
+${CU129_ENV_EXPORTS}
 
 # Gate /v1 with the per-session key (env, not argv). vLLM's auth middleware only
 # checks paths under /v1, so /metrics and /health stay open for the metering
@@ -347,7 +392,7 @@ vllm serve ${MODEL_PATH} \
   ${AGENT_FLAGS} \
   ${LORA_FLAGS} \
   ${REASONING_FLAG} \
-  ${EAGER_FLAG} ${COMPILATION_FLAG}
+  ${EAGER_FLAG} ${COMPILATION_FLAG} ${SEQS_FLAG}
 EOF
 )"
 )
