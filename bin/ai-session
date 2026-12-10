@@ -437,15 +437,31 @@ do_claude() {
   # modelPicker: show the session model under its own name and map it to a known
   # model class (behavesAs) -- this also stops Claude Code's "isn't described by this
   # version's model catalog" warning.
+  # env: the session's address, key and model ALSO go in this --settings env block.
+  # An env block in a repository's .claude/settings.json (or settings.local.json)
+  # overrides plain environment variables, so a project file could otherwise send
+  # prompts off the cluster (ANTHROPIC_BASE_URL) or swap the key (401). The
+  # --settings env block outranks project and user settings files (tested with
+  # Claude Code 2.1.341 against local listeners), so the session's values win.
   local settings
-  settings=$(printf '{"modelPicker":{"options":[{"model":"%s","label":"%s (ai-session)","behavesAs":"claude-haiku-4-5"}],"replaceBuiltInOptions":true}}' \
-             "$AISESSION_MODEL" "$AISESSION_MODEL")
+  settings=$(AS_MODEL="$AISESSION_MODEL" AS_KEY="$AISESSION_API_KEY" AS_URL="http://localhost:$GW_PORT" \
+    "$PY" -c 'import json, os
+m, k, u = os.environ["AS_MODEL"], os.environ["AS_KEY"], os.environ["AS_URL"]
+print(json.dumps({
+  "modelPicker": {"options": [{"model": m, "label": m + " (ai-session)", "behavesAs": "claude-haiku-4-5"}],
+                  "replaceBuiltInOptions": True},
+  "env": {"ANTHROPIC_BASE_URL": u, "ANTHROPIC_AUTH_TOKEN": k, "ANTHROPIC_MODEL": m,
+          "ANTHROPIC_DEFAULT_HAIKU_MODEL": m, "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "4096",
+          "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}}))')
   local extra=()
   # CPU session: no tools. Claude Code's tool definitions are 15-24K tokens per
   # request (minutes to read on CPU), and the small CPU model cannot use them.
   [ "${AISESSION_DEVICE:-gpu}" = "cpu" ] && extra=(--tools "")
   mkdir -p "$HOME/.ai-session/claude"
-  exec env -u ANTHROPIC_API_KEY \
+  # Clear credentials and cloud-provider switches from the caller's shell: any of the
+  # CLAUDE_CODE_USE_* set would route requests to that cloud instead of the session.
+  exec env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_USE_BEDROCK -u CLAUDE_CODE_USE_VERTEX \
+    -u CLAUDE_CODE_USE_FOUNDRY \
     CLAUDE_CONFIG_DIR="$HOME/.ai-session/claude" \
     ANTHROPIC_BASE_URL="http://localhost:$GW_PORT" \
     ANTHROPIC_AUTH_TOKEN="$AISESSION_API_KEY" \
@@ -577,9 +593,15 @@ with the existing contents; see the MCP page of the docs):
                "command": ["ai-session", "mcp", "run", "usage"] }
   }
 
-Other agents (Cline, Claude Code, ...) declare a local stdio server with the
-same two facts: command `ai-session`, arguments `mcp run jobs` (or `usage`).
-The shell the agent starts from must have run `module load ai-session`.
+Claude Code (run these in the repository; they write .mcp.json):
+
+  claude mcp add --scope project jobs  -- ai-session mcp run jobs
+  claude mcp add --scope project usage -- ai-session mcp run usage
+
+Cline and Continue declare a server the same way: a name, the command
+`ai-session`, and the arguments `mcp run jobs` (or `usage`). The shell the agent
+starts from must have run `module load ai-session`. To add your own server, see
+the "Tool Servers for Coding Agents" page of the docs.
 EOF
       ;;
     *) echo "usage: ai-session mcp {config|run jobs|run usage}" >&2; exit 2 ;;

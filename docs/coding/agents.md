@@ -35,7 +35,7 @@ yourself.
 Prefer servers that only read, and restrict each as far as it allows: one directory
 for a file server, one read-only role for a database server. Run only tool servers
 whose source you have read or whose author you trust. The two that ship with the
-service are described under [MCP Servers](mcp.md).
+service are described under [Tool Servers for Coding Agents](mcp.md).
 
 ## Prompt injection: content the agent reads can carry instructions
 

@@ -110,7 +110,7 @@ earlier versions of these instructions asked for. Delete it. See
 A tool server gives an agent extra tools through the Model Context Protocol (MCP).
 Add an `mcp` block to an `opencode.json` in your working directory, not to your
 personal configuration. `ai-session mcp config` prints a block for the two built-in
-tool servers, ready to paste (see [MCP Servers](coding/mcp.md)).
+tool servers, ready to paste (see [Tool Servers for Coding Agents](coding/mcp.md)).
 
 First read the [agent responsibilities](coding/agents.md) page: a tool server runs
 with your full cluster permissions, including access to labmates' files in shared

@@ -8,17 +8,17 @@
 ##   Tier 3 (production): /software/modulefiles/opencode/1.14.41  (RCC-installed)
 ##
 ## The binary is the single-file release install at
-## /project/rcc/mehta5/opencode/<version>/bin/opencode. This version (1.14.41)
-## is the one the ai-session tool-tag workaround (AGENTS.md) was validated
-## against; when upgrading, install the new version side by side under a new
-## version directory + modulefile, re-run the opencode live checks, and only
-## then retire this one.
+## /project/rcc/mehta5/opencode/<version>/bin/opencode. When upgrading, install
+## the new version side by side under a new version directory + modulefile,
+## re-run the opencode live checks, and only then retire this one.
 
 proc ModulesHelp { } {
     puts stderr "opencode: a terminal coding agent."
-    puts stderr "Use with the local models: module load ai-session; ai-session code --agent;"
-    puts stderr "then run `opencode` in a project directory with an opencode.json"
-    puts stderr "(`ai-session connect` prints one). Docs: https://rmehta1987.github.io/rcc-vllm/"
+    puts stderr "Use with the local models:"
+    puts stderr "  module load ai-session; ai-session code --agent"
+    puts stderr "  eval \"\$(ai-session env)\"; opencode"
+    puts stderr "Without the eval line opencode uses its own hosted models, off the cluster."
+    puts stderr "Docs: https://rmehta1987.github.io/rcc-vllm/coding/opencode/"
 }
 
 module-whatis "opencode terminal coding agent (pairs with ai-session local models)"

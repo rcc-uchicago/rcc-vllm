@@ -119,6 +119,11 @@ model. If there is no `AGENTS.md`, it reads `CLAUDE.md` instead. A file at
 `~/.config/opencode/AGENTS.md` applies to every project. Use these files for
 conventions, such as how to run the tests or which directories to leave alone.
 
+If there is no `~/.config/opencode/AGENTS.md`, opencode sends your personal Claude
+Code instructions, `~/.claude/CLAUDE.md`, with every request. To stop that, and the
+project `CLAUDE.md` fallback, run `export OPENCODE_DISABLE_CLAUDE_CODE_PROMPT=1`
+after the `eval` line.
+
 #### If you have an `AGENTS.md` workaround file, delete it
 
 Earlier instructions for this service asked for an `AGENTS.md` file in your

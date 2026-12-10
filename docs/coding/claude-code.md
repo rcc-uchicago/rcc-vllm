@@ -3,7 +3,8 @@
 `ai-session claude` runs Claude Code, Anthropic's terminal coding agent, against the
 model your session is serving, not against Anthropic's servers. The gateway
 (see [How it works](../index.md#how-it-works)) accepts Anthropic's request format
-at `/v1/messages`. No prompt, file content, or reply leaves the cluster.
+at `/v1/messages`. Requests to the model stay on the cluster. A tool you allow that
+fetches a web page or calls an outside service still reaches the internet.
 
 Like [opencode](opencode.md), Claude Code reads files, edits them, and runs
 commands on your behalf. Read [Agent responsibilities and risks](agents.md) before
@@ -81,10 +82,12 @@ using it on real work.
 | `CLAUDE_CODE_MAX_OUTPUT_TOKENS` | `4096` | Keeps prompt plus reply inside the 32,768-token limit (`MAX_MODEL_LEN` in `ai-session/run_coding_agent.sh`). |
 | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | `1` | Turns off Claude Code's background calls to Anthropic. |
 | `CLAUDE_CONFIG_DIR` | `~/.ai-session/claude` | A separate folder for settings and history, so your own login, plugins, and hooks stay untouched. |
-| model picker, via `--settings` | one entry, `<model> (ai-session)` | Shows the session model by name in `/model`. |
+| `--settings` | the model picker entry `<model> (ai-session)`, and the variables above again, except `CLAUDE_CONFIG_DIR` | Shows the session model by name in `/model`, and keeps settings files from overriding the address and key. |
 | `--tools ""` | CPU sessions only | See [Running on a CPU session](#running-on-a-cpu-session). |
 
-Any `ANTHROPIC_API_KEY` in your environment is removed for the run. A plain
+Any `ANTHROPIC_API_KEY`, and any `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` or
+`CLAUDE_CODE_USE_FOUNDRY` that would route requests to a cloud provider, is removed
+for the run. A plain
 `claude` afterwards uses Anthropic with your own login.
 
 ### Changing a setting
@@ -107,22 +110,12 @@ Three things have no effect. Exporting a variable from the table before you run
 `~/.claude/settings.json` changes only plain `claude`. Running `/login` does not
 replace the session key.
 
-!!! warning "Keep `ANTHROPIC_` variables out of settings files"
-    An `env` block in any settings file overrides the values in the table. This
-    applies to a repository's `.claude/settings.json`,
-    `.claude/settings.local.json`, and `~/.ai-session/claude/settings.json`.
-
-    - `ANTHROPIC_BASE_URL` sends your prompts and file contents to that address,
-      which can be off the cluster.
-    - `ANTHROPIC_AUTH_TOKEN` replaces the session key, and the session refuses
-      every request (see
-      [Claude Code says `Not logged in`](../troubleshooting.md#claude-code-says-not-logged-in)).
-
-    Before running `ai-session claude` in a repository you did not write, check it:
-
-    ```bash
-    grep -n ANTHROPIC_ .claude/settings*.json
-    ```
+!!! note "Project settings cannot redirect the session"
+    `ai-session claude` also passes the address, key and model in its own
+    `--settings` (bin/ai-session), which outranks every settings file. An `env`
+    block that sets `ANTHROPIC_BASE_URL` or `ANTHROPIC_AUTH_TOKEN` in a repository's
+    `.claude/settings.json` is ignored for these runs. A plain `claude` in the same
+    repository does use it.
 
 ### Project instructions
 
