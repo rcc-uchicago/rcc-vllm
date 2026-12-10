@@ -154,9 +154,11 @@ Consequences: bf16 checkpoints and the Marlin 4-bit kernels that serve the AWQ m
 
 ## Mismatches and open questions
 
+Items 2, 3, 5, 6 and 9 were corrected in CLAUDE.md on 2026-12-10 (H100 NVL, H200 list and guard `[0600-0608]`, beagle3 accounts, V100/RTX 6000 split, missing nodes). They are kept here as the record of what was found.
+
 1. **midway3-0294 (partition `gpu`): A40 or A100?** The user believes it has an A40. Slurm tags it `a100` (`gold-6248r,384g,a100`), and four jobs recorded `NVIDIA A100-PCIE-40GB, 535.216.03, 40960 MiB`, cc (8, 0): 50383949 (2026-06-02), 53030556 and 53041215 (2026-08-04), 53542132 (2026-08-20). Every piece of evidence says A100 40GB PCIe. The newest is 112 days old; hardware may have been swapped since. It needs a fresh check with the template below before anything depends on it.
 2. **midway3-0423 is H100 NVL, 94 GB, not "H100 80GB".** CLAUDE.md calls it "4x H100 80GB". `nvidia-smi` reports `NVIDIA H100 NVL, 95830 MiB` in eleven logged jobs (for example 53742253, 2026-08-20). The same model was recorded on midway3-0385 and 0426.
-3. **H200 node list in CLAUDE.md is incomplete.** CLAUDE.md names midway3-0600..0606 and the guard `--exclude=midway3-[0600-0606]`. Slurm also has H200 nodes midway3-0607 (`lgagliardi-gpu2`) and midway3-0608 (`pedramh-gpu2`). The exclude guard does not cover them; `--exclude=midway3-[0600-0608]` would.
+3. **H200 node list in CLAUDE.md is incomplete.** CLAUDE.md named midway3-0600..0606 and the guard `--exclude=midway3-[0600-0606]`. Slurm also has H200 nodes midway3-0607 (`lgagliardi-gpu2`) and midway3-0608 (`pedramh-gpu2`), which that guard did not cover.
 4. **midway3-0608 is an H200 node in a pi-pedramh partition.** `pedramh-gpu2` allows account pi-pedramh but also requires Unix group `tmp-pedramh-gpu2`, and mehta5 is not in that group (`id -Gn`). It is not usable today, and as an H200 it would need the user's per-job approval regardless.
 5. **`beagle3-users` is not an allowed account on `beagle3`.** CLAUDE.md says "`rcc-staff` or `beagle3-users`". The partition's AllowAccounts lists `rcc-staff` and `beagle3-exusers` but not `beagle3-users`, although mehta5 holds a `beagle3-users` association. All 46 of this user's `beagle3` jobs since 2026-01-01 used `rcc-staff`; 41 of them ran under `beagle3-prio` (priority 100000000 vs 0 for `beagle3`, confirmed by `sacctmgr show qos`), which CLAUDE.md now forbids.
 6. **CLAUDE.md groups 0277..0286 as "V100, RTX6000 ... (cc 7.5)".** Per Slurm, 0277..0281 are V100 (cc 7.0) and 0282..0286 are RTX 6000 (cc 7.5). Only 0282 is verified (Quadro RTX 6000, job 53544135).
@@ -174,7 +176,7 @@ The job below takes about a minute and prints one `nvidia-smi` line per GPU. Thi
 # midway3-0294 on the open gpu partition (the open A40-vs-A100 question)
 sbatch --job-name=mrefresh-nest-gpucheck \
        --partition=gpu --account=rcc-staff --qos=gpu \
-       --nodelist=midway3-0294 --exclude=midway3-[0600-0606] \
+       --nodelist=midway3-0294 --exclude=midway3-[0600-0608] \
        --gres=gpu:1 --cpus-per-task=1 --mem=2G --time=00:02:00 \
        --output=/project/rcc/mehta5/vllm/_scratch/gpucheck-%j.out \
        --wrap='echo "node $(hostname) $(date -Is)"; nvidia-smi --query-gpu=index,name,driver_version,memory.total,compute_cap --format=csv,noheader'

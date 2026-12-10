@@ -7,8 +7,8 @@ preference order. If the work does not fit one of them, STOP and ask the user.
 
 | # | target | hardware | account / qos | why it is allowed |
 | --- | --- | --- | --- | --- |
-| 1 | `pedramh-gpu` | midway3-0423, 4x H100 80GB | `pi-pedramh` | an account the user actually holds |
-| 2 | `beagle3` | A100 40GB (beagle3-0001..0022), A40 (beagle3-0023..0044) | `rcc-staff` or `beagle3-users`, **`--qos=beagle3`** | consortium hardware, owned by no single group |
+| 1 | `pedramh-gpu` | midway3-0423, 4x H100 NVL 94GB | `pi-pedramh` | an account the user actually holds |
+| 2 | `beagle3` | A100 40GB (beagle3-0001..0022), A40 45GB (beagle3-0023..0044) | `rcc-staff`, **`--qos=beagle3`** (the partition also accepts `beagle3-exusers`; there is no `beagle3-users`) | consortium hardware, owned by no single group |
 | 3 | `gpu` | midway3-0294 (A100 40GB) only | `rcc-staff`, `--qos=gpu` | `AllowAccounts=ALL`, genuinely open to everyone |
 
 CPU-only work (scoring, adjudication, analysis) goes to `caslake`, which has no GPU nodes.
@@ -21,7 +21,7 @@ their partition and account entirely. It looks like "a general node of type X"; 
 This is how 103 historical jobs reached pi-gagalli and pi-lgagliardi hardware -- 85 of them
 on H200 nodes -- without ever naming those partitions. `test` is still fine for CPU jobs.
 
-**Do NOT use H200 at all.** midway3-0600..0606, and any `--constraint=H200`. If a task
+**Do NOT use H200 at all.** midway3-0600..0608, and any `--constraint=H200`. If a task
 appears to require one, STOP and ask, naming node count, GPU count, and wall time. Do not
 submit while waiting. Approval for one H200 job does NOT carry to the next -- ask every time.
 
@@ -33,20 +33,26 @@ and often free; they are still theirs. Ask the user first, every time.
 `rcc-staff` job to `beagle3-prio` (priority 100,000,000 vs the normal 0). Pass `--qos=beagle3`
 explicitly, or fix a submitted job with `scontrol update jobid=<id> QOS=beagle3`.
 
-### Node ownership on this cluster, as of 2026-08-20
+### Node ownership on this cluster, as of 2026-12-10
+
+The full per-node inventory, with the job-log evidence for each GPU model, is in
+`ENVIRONMENTS.md`. Refresh it before relying on a node you have not used recently.
 
 | nodes | GPU | owner | usable? |
 |---|---|---|---|
-| midway3-0423 | H100 80GB | pi-pedramh | **YES** -- an account the user holds |
+| midway3-0423 | H100 NVL 94GB | pi-pedramh | **YES** -- an account the user holds |
 | beagle3-0001..0022 | A100 40GB | nobody (consortium) | **YES** via `beagle3` |
-| beagle3-0023..0044 | A40 48GB | nobody (consortium) | **YES** via `beagle3` |
+| beagle3-0023..0044 | A40 45GB | nobody (consortium) | **YES** via `beagle3` |
 | midway3-0294 | A100 40GB | nobody (open `gpu`) | **YES** via `gpu` |
-| midway3-0600..0606 | H200 | pi-jevans, pi-lgagliardi, pi-gagalli | no -- ask every time |
+| midway3-0600..0608 | H200 | pi-jevans, pi-lgagliardi, pi-gagalli, pi-pedramh (0608, `pedramh-gpu2`, also needs Unix group `tmp-pedramh-gpu2`) | no -- ask every time |
 | midway3-0377, 0378 | A100 80GB | pi-gagalli | no -- ask first |
-| midway3-0558, 0559 | A100 80GB | schmidt / pi-dfreedman | no -- ask first |
+| midway3-0558, 0559 | A100 80GB | schmidt / pi-dfreedman (also `ai4s-hackathon`) | no -- ask first |
 | midway3-0293 | A100 40GB | pi-lgagliardi | no -- ask first |
-| midway3-0372, 0385, 0426, 0432 | H100 | depablo / jevans / schmidt / sriesenfeld | no -- ask first |
-| midway3-0277..0286 | V100, RTX6000 | nobody (open `gpu`) | no -- fp16-only, excluded (cc 7.5) |
+| midway3-0372, 0385, 0426, 0432 | H100 | depablo / jevans / schmidt (0426 also `ai4s-hackathon`) / sriesenfeld | no -- ask first |
+| midway3-0315 | A100 40GB (SXM4) | ssd, ssd-stu (`ssd-gpu`) | no -- ask first |
+| midway3-0295..0307, 0320, 0424, 0425, 0427, 0444 | RTX 6000, V100, A30, L40S | various PI groups (see `ENVIRONMENTS.md`) | no -- ask first |
+| midway3-0277..0281 | V100 | nobody (open `gpu`) | no -- fp16-only, excluded (cc 7.0) |
+| midway3-0282..0286 | RTX 6000 | nobody (open `gpu`) | no -- fp16-only, excluded (cc 7.5); 0282 only under the user's 2026-12-04 exception |
 
 Verify before submitting if unsure:
 
@@ -57,7 +63,7 @@ scontrol show node <node> | grep -oP 'Partitions=\K[^ ]+'
 A node listed ONLY in a broad partition is shared. A node ALSO listed in a `<pi>-gpu`
 partition belongs to that group.
 
-Add `--exclude=midway3-[0600-0606]` to GPU submissions as a belt-and-braces guard even on
+Add `--exclude=midway3-[0600-0608]` to GPU submissions as a belt-and-braces guard even on
 partitions that contain no H200.
 
 ## Slurm job fences (these prevent real billing harm)
