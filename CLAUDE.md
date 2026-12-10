@@ -29,6 +29,12 @@ submit while waiting. Approval for one H200 job does NOT carry to the next -- as
 midway3-0558/0559 (schmidt / pi-dfreedman) and midway3-0377/0378 (pi-gagalli) are A100 80GB
 and often free; they are still theirs. Ask the user first, every time.
 
+**Do NOT use the SSD group's nodes.** Partition `ssd-gpu` (midway3-0315, 4x A100 40GB) and
+the CPU partition `ssd` (midway3-0259..0276) are excluded, like H200: use them only when the
+user grants an explicit exception, and that exception covers only the job it was given for.
+Documenting `--partition ssd-gpu` for SSD users in the user guide is fine; submitting this
+project's own jobs there is not.
+
 **Do NOT use an elevated QOS to jump the queue on shared hardware.** `beagle3` defaults an
 `rcc-staff` job to `beagle3-prio` (priority 100,000,000 vs the normal 0). Pass `--qos=beagle3`
 explicitly, or fix a submitted job with `scontrol update jobid=<id> QOS=beagle3`.
@@ -49,7 +55,7 @@ The full per-node inventory, with the job-log evidence for each GPU model, is in
 | midway3-0558, 0559 | A100 80GB | schmidt / pi-dfreedman (also `ai4s-hackathon`) | no -- ask first |
 | midway3-0293 | A100 40GB | pi-lgagliardi | no -- ask first |
 | midway3-0372, 0385, 0426, 0432 | H100 | depablo / jevans / schmidt (0426 also `ai4s-hackathon`) / sriesenfeld | no -- ask first |
-| midway3-0315 | A100 40GB (SXM4) | ssd, ssd-stu (`ssd-gpu`) | no -- ask first |
+| midway3-0315 | A100 40GB (SXM4) | ssd, ssd-stu (`ssd-gpu`) | no -- excluded; explicit exception only |
 | midway3-0295..0307, 0320, 0424, 0425, 0427, 0444 | RTX 6000, V100, A30, L40S | various PI groups (see `ENVIRONMENTS.md`) | no -- ask first |
 | midway3-0277..0281 | V100 | nobody (open `gpu`) | no -- fp16-only, excluded (cc 7.0) |
 | midway3-0282..0286 | RTX 6000 | nobody (open `gpu`) | no -- fp16-only, excluded (cc 7.5); 0282 only under the user's 2026-12-04 exception |
@@ -63,8 +69,8 @@ scontrol show node <node> | grep -oP 'Partitions=\K[^ ]+'
 A node listed ONLY in a broad partition is shared. A node ALSO listed in a `<pi>-gpu`
 partition belongs to that group.
 
-Add `--exclude=midway3-[0600-0608]` to GPU submissions as a belt-and-braces guard even on
-partitions that contain no H200.
+Add `--exclude=midway3-[0600-0608],midway3-0315` to GPU submissions as a belt-and-braces
+guard even on partitions that contain neither H200 nor the SSD node.
 
 ## Slurm job fences (these prevent real billing harm)
 

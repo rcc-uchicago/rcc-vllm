@@ -4,7 +4,7 @@
 #SBATCH --account=rcc-staff
 #SBATCH --qos=gpu
 #SBATCH --nodelist=midway3-0282
-#SBATCH --exclude=midway3-[0600-0608]
+#SBATCH --exclude=midway3-[0600-0608],midway3-0315
 #SBATCH --gres=gpu:4
 #SBATCH --nodes=1
 #SBATCH --ntasks=1

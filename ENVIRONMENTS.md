@@ -44,7 +44,7 @@ Only partitions that contain GPU nodes are listed. The `test` partition spans ne
 | `ai4s-hackathon` | midway3-0426, 0558, 0559 | as above | 4 | as above | ai4s-hackathon | no (ask first) |
 | `depablo-gpu` | midway3-0295, 0299..0304, 0372 | Quadro RTX 6000; H100 | 4 | 24 GB; unknown | pi-depablo | no (ask first) |
 | `sriesenfeld-gpu` | midway3-0432 | H100 (feature only) | 2 | unknown | pi-sriesenfeld | no (ask first) |
-| `ssd-gpu` | midway3-0315 | A100-SXM4-40GB | 4 | 40 GB | ssd, ssd-stu | no (ask first) |
+| `ssd-gpu` | midway3-0315 | A100-SXM4-40GB | 4 | 40 GB | ssd, ssd-stu | no (excluded; explicit exception only) |
 | `andrewferguson-gpu` | midway3-0305, 0320, 0425 | RTX 6000; A30; L40S (feature only) | 4 | unknown | pi-andrewferguson | no (ask first) |
 | `aettinger-gpu` | midway3-0296, 0306 | RTX 6000 (feature only) | 4 | unknown | pi-aettinger | no (ask first) |
 | `vitelli-gpu` | midway3-0307 | RTX 6000 (feature only) | 4 | unknown | pi-vitelli | no (ask first) |
@@ -176,7 +176,7 @@ The job below takes about a minute and prints one `nvidia-smi` line per GPU. Thi
 # midway3-0294 on the open gpu partition (the open A40-vs-A100 question)
 sbatch --job-name=mrefresh-nest-gpucheck \
        --partition=gpu --account=rcc-staff --qos=gpu \
-       --nodelist=midway3-0294 --exclude=midway3-[0600-0608] \
+       --nodelist=midway3-0294 --exclude=midway3-[0600-0608],midway3-0315 \
        --gres=gpu:1 --cpus-per-task=1 --mem=2G --time=00:02:00 \
        --output=/project/rcc/mehta5/vllm/_scratch/gpucheck-%j.out \
        --wrap='echo "node $(hostname) $(date -Is)"; nvidia-smi --query-gpu=index,name,driver_version,memory.total,compute_cap --format=csv,noheader'
