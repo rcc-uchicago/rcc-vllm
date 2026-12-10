@@ -86,6 +86,7 @@ when you want something other than the preset's default.
 |---|---|---|---|---:|---|
 | `code` | `qwen3.8_27B` | Qwen3.8-27B | Coding (default) | 32768 | 2 x A100 |
 | `code --model gemma4_31B` | `gemma4_31B` | Gemma-4-31B-it | Coding (alternative) | 32768 | 2 x A40 or A100 |
+| `code --model qwen3.6_35B` | `qwen3.6_35B` | Qwen3.6-35B-A3B, 4-bit | Coding on one GPU | 32768 | 1 x A100 |
 | `chat` | `qwen2.5_72B` | Qwen2.5-72B-Instruct | General chat | 8192 | 4 x A100-80GB |
 | `fast` | `qwen3_4b` | Qwen3-4B | Small and fast; lowest cost | 8192 | 1 x A100 |
 

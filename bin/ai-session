@@ -101,6 +101,7 @@ tp_for_model() {
     qwen3.5_122B)                          echo 2 ;;  # FP8 MoE fits TP=2 on 2xH200 (measured, job 53069683)
     qwen3.8_27B)                           echo 2 ;;  # 27.8B BF16 (~51.8GiB) fits TP=2 on 2xH100 (measured, jobs 53533204/53534097)
     gemma4_31B)                            echo 2 ;;  # 30.7B BF16 (58.25GiB) = 30.38GiB/GPU at TP=2; fits every tier (measured 53544338/53544339/53586877/53586878)
+    qwen3.6_35B)                           echo 1 ;;  # AWQ int4, 25.5 GB; one A100 40GB holds it with 11.22 GiB KV (job 64943677)
     qwen3_4b|qwen2.5_0.5B)                 echo 1 ;;
     *) echo "" ;;
   esac
@@ -147,6 +148,10 @@ constraint_for_model() {
     # heavy (58.25 GiB) and the A40 card is larger than a 40GB A100. Users with H100/A100-80GB
     # access can still override with CONSTRAINT=H100 etc.
     gemma4_31B) echo "a40|a100" ;;
+    # qwen3.6_35B: one GPU, lowercase a100 = beagle3 40GB consortium cards (measured,
+    # job 64943677). A40 (sm86) should also run the Marlin int4 kernel but is untested
+    # for this model, so it is not in the default.
+    qwen3.6_35B) echo "a100" ;;
     *) echo "" ;;
   esac
 }

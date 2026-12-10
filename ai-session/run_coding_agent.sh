@@ -80,7 +80,15 @@ export TIME_LIMIT="$TIME"
 # stack at a time (a browser-demo gateway already on this port trips the busy check).
 GW_PORT=${GW_PORT:-$((8400 + UID_NUM % 90))}
 export GW_PORT
-READY_TIMEOUT=${READY_TIMEOUT:-900}
+# Model-aware load wait, same table as run_browser_demo.sh; an explicit READY_TIMEOUT wins.
+if [ -z "${READY_TIMEOUT:-}" ]; then
+  case "$MODEL" in
+    qwen3.5_122B)                          READY_TIMEOUT=2400 ;;
+    qwen2.5_72B)                           READY_TIMEOUT=1500 ;;
+    qwen3.8_27B|gemma4_31B|qwen3.6_35B)    READY_TIMEOUT=1800 ;;  # cold Triton JIT on a new arch
+    *)                                     READY_TIMEOUT=900  ;;
+  esac
+fi
 ACTION=${1:-up}
 
 # --- helpers ---------------------------------------------------------------- #

@@ -131,6 +131,7 @@ Claude Code in 32 s (229 s). The measurements are under
 | `qwen2.5_72B` | Qwen2.5-72B-Instruct | `chat` | 4 × A100 | Qwen (Tongyi) community license |
 | `qwen3.8_27B` | Qwen3.8-27B | `code` | 2 × A100 | Apache-2.0 |
 | `gemma4_31B` | Gemma-4-31B-it | `code --model gemma4_31B` | 2 × A40 or A100 | Apache-2.0 |
+| `qwen3.6_35B` | Qwen3.6-35B-A3B, 4-bit | `code --model qwen3.6_35B` | 1 × A100 | Apache-2.0 |
 | `qwen3_4b` | Qwen3-4B | `fast`, or `code --model qwen3_4b` for low-cost coding | 1 × A100 | Apache-2.0 |
 | `qwen2.5_0.5B` | Qwen2.5-0.5B-Instruct | `--cpu` (the only model it serves) | none | Apache-2.0 |
 | `qwen3.5_122B` | Qwen3.5-122B-A10B (FP8) | not yet offered | 2 × H100 or H200, [nothing else](#which-gpus-each-model-needs) | Apache-2.0 |

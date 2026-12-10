@@ -129,7 +129,7 @@ key.** Run it again after each new session, because the key changes every time.
 |---|---|
 | Base URL | `$AISESSION_BASE_URL`, which is `http://localhost:<GW_PORT>/v1`. The port differs per user (`8400 + UID % 90`). |
 | API key | `$AISESSION_API_KEY`, the session access key (see below) |
-| Model name | `qwen3.8_27B` (default), or `gemma4_31B` / `qwen2.5_72B` / `qwen3_4b`, or `qwen2.5_0.5B` on a CPU session; must equal the model you started. aider and Continue put `openai/` in front, for example `openai/qwen3.8_27B`. |
+| Model name | `qwen3.8_27B` (default), or `gemma4_31B` / `qwen3.6_35B` / `qwen2.5_72B` / `qwen3_4b`, or `qwen2.5_0.5B` on a CPU session; must equal the model you started. aider and Continue put `openai/` in front, for example `openai/qwen3.8_27B`. |
 
 ### The session access key
 
@@ -179,6 +179,7 @@ service picks the GPU configuration for each model.
 |---|---|---:|---:|
 | `qwen3.8_27B` | The default. Thinks before answering; accepts images. | 2 x A100 | 2.0 |
 | `gemma4_31B` | The second coding model and the cheapest capable one. See [below](#choosing-between-the-two-coding-models). | 2 x A40 (or 2 x A100 at 2.0) | 1.0 |
+| `qwen3.6_35B` | A coding model that fits on one GPU. A 4-bit copy of Qwen3.6-35B-A3B; the full-precision original solved 43.3% of our 60 coding problems, and the 4-bit copy is not yet measured. Thinks before answering. | 1 x A100 | 1.0 |
 | `qwen3_4b` | The small model: debugging, quick questions, simple edits. The cheapest choice for `--agent` clients and [tool servers](mcp.md). | 1 x A100-80GB | 1.0 |
 | `qwen2.5_72B` | The general 72B model behind the web chat page, for mixed code and prose. | 4 x A100-80GB | 4.0 |
 

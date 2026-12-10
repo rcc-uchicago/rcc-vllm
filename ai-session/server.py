@@ -30,6 +30,7 @@ MODEL_REGISTRY = {
     "qwen3.5_122B": f"{MODELS_ROOT}/Qwen3.5-122B-A10B-FP8", # MoE, native FP8 -- serves TP=2 on 2xH200 (53069683) AND 2xH100 NVL (53538328)
     "qwen3.8_27B": f"{MODELS_ROOT}/Qwen3.8-27B",           # coding INCUMBENT -- dense 27.8B BF16, hybrid GDN+attn
     "gemma4_31B": f"{MODELS_ROOT}/Gemma-4-31B-it",          # SECOND coding option -- dense 30.7B BF16, Apache-2.0
+    "qwen3.6_35B": f"{MODELS_ROOT}/Qwen3.6-35B-A3B-AWQ",    # ONE-GPU coding option -- 35B/3B-active MoE, AWQ int4 (QuantTrio), Apache-2.0
     "qwen2.5_0.5B": f"{MODELS_ROOT}/Qwen2.5-0.5B-Instruct", # tiny chat model; the ONLY model `--cpu` serves -- never a billing ref
 }
 
@@ -128,7 +129,16 @@ MODEL_REGISTRY = {
 # opencode/aider wiring) without a GPU allocation -- `ai-session <verb> --cpu` runs it
 # on a CPU-only partition. It is the only model CPU_SERVED allows. On a GPU it has no
 # rate_table row and bills the floor, like any unrated model.
-PHASE1_SERVED = {"qwen2.5_72B", "qwen3_4b", "qwen3.8_27B", "gemma4_31B", "qwen2.5_0.5B"}
+# qwen3.6_35B added 2026-12-10 as a ONE-GPU coding option (reached with --model).
+# Weights: QuantTrio/Qwen3.6-35B-A3B-AWQ, 25.5 GB, AWQ int4 group 128; attention, linear
+# attention, shared expert, router and vision tower left in bf16 by the quantizer.
+# Staged job 64943675. Accept PASS on ONE A100 40GB (job 64943677, beagle3-0001):
+# vLLM picks the Marlin WNA16 MoE kernel; 11.22 GiB KV = 480,309 tokens at max-model-len
+# 32768. Quality of the int4 build is NOT measured; the BF16 original scored 43.33%
+# (26/60) on the frozen LCB-60 subset (_scratch/stage2_score_bench-qwen36-35b.json).
+# Tool parser qwen3_coder and reasoning parser qwen3 come from the launcher's qwen3.6*
+# arms. CAVEAT: no rate_table row -> floor billing (1 GPU x a100 weight 1.0 = 1.0 SU/h).
+PHASE1_SERVED = {"qwen2.5_72B", "qwen3_4b", "qwen3.8_27B", "gemma4_31B", "qwen3.6_35B", "qwen2.5_0.5B"}
 
 # Models a CPU session (`--cpu`, DEVICE=cpu) may serve. CPU inference is only usable
 # for a model this small; anything larger would sit on a CPU node for minutes per
