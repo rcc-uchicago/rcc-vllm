@@ -42,41 +42,60 @@ eval "$(ai-session env)"
 opencode
 ```
 
-`eval "$(ai-session env)"` sets the session URL, access key, and model name, and
-`OPENCODE_CONFIG_CONTENT`, a complete opencode configuration built from them. You
-need no `opencode.json`, and nothing in your repository or `~/.config/opencode/` is
-changed. Run the line again after you start a new session, because the access key
-changes. **The line also replaces any `OPENAI_API_KEY` you had in that shell with
-the session key.**
+`eval "$(ai-session env)"` gives opencode its settings for this session. Run it again
+after every new session, because each session has a new access key. The line also
+replaces any `OPENAI_API_KEY` in that shell with the session key. It writes nothing
+to your repository or to `~/.config/opencode/`.
 
-The configuration (`ai-session/opencode.ai-session.json`) keeps every request on
-the cluster:
-
-| Setting | Effect |
-|---|---|
-| `model` and `small_model` | Both name the session's model. opencode's own default `small_model`, used for session titles, is hosted elsewhere. |
-| `enabled_providers` | Makes the session the only provider you can select. |
-| `share` disabled, `autoupdate` off | opencode does not contact its outside services while you work. |
-| `limit` | Declares the 32768-token context window and an 8192-token output cap. |
-
-It overrides a repository's own `opencode.json`, so a project file that names
-another model does not redirect your requests. Check the setup before you spend
-tokens:
+Check the setup before you spend tokens:
 
 ```bash
 opencode models   # lists one model: rcc/<the model your session serves>
 ```
 
-!!! note "A per-repository file is still possible"
-    `$AISESSION_HOME/ai-session/opencode.example.json` is an `opencode.json` you can
-    keep in a repository. It reads the URL and key from the environment, so you
-    still run `eval "$(ai-session env)"` first. Its model name is fixed to
-    `qwen3.8_27B`; edit it if you run another model.
+!!! warning "Without the `eval` line, opencode sends your code off the cluster"
+    In a shell where you have not run `eval "$(ai-session env)"`, opencode uses its
+    own defaults and any `opencode.json` it finds. With no file, it offers opencode's
+    free hosted models. A file that names another provider sends your requests there.
+    Both carry your code and prompts outside the university. If `opencode models`
+    lists anything other than one `rcc/` model, quit and run the `eval` line. A shell
+    left over from an earlier session holds an old access key, and the session
+    refuses its requests.
 
-!!! note "Personal MCP servers inflate every prompt"
-    Tool servers (Model Context Protocol servers) listed in your personal
-    `~/.config/opencode/opencode.json` are described to the model on every request.
-    Turn them off for ai-session work by setting `"enabled": false` on each entry.
+### What the service sets
+
+| Setting | Value | Why |
+|---|---|---|
+| `model`, `small_model` | `rcc/<session model>` | Every request goes to your session, including the short one opencode sends to title a conversation. opencode's own choice for that request is a hosted model. |
+| `enabled_providers` | `rcc` only | No other provider can be selected, whatever a file or flag names. |
+| `baseURL`, `apiKey` | from `AISESSION_BASE_URL`, `AISESSION_API_KEY` | Requests reach your session through its gateway, with its key. |
+| `limit` | 32768-token context, 8192-token output | Tells opencode how much the session accepts. |
+| `share`, `autoupdate` | off | opencode does not contact its outside services while you work. |
+| `tools` (CPU session only) | all off | See [opencode on a CPU session](#opencode-on-a-cpu-session). |
+
+The full settings are in `ai-session/opencode.ai-session.json`
+(`opencode.ai-session-cpu.json` on a CPU session). The `eval` line passes them to
+opencode in the variable `OPENCODE_CONFIG_CONTENT` (bin/ai-session).
+
+### Changing a setting
+
+opencode combines settings from several places. The session's settings win for every
+key in the table above. Every other key is yours to set, for example permissions,
+extra instruction files, agents and tool servers.
+
+| Scope | Where | Example |
+|---|---|---|
+| One run | a flag on the command line | `opencode --agent plan` starts in the planning agent, which cannot edit files |
+| One project | `opencode.json` in the repository root | `{"permission": {"bash": "ask"}}` asks before each shell command |
+| Every project | `~/.config/opencode/opencode.json` | `{"mcp": {"my-server": {"enabled": false}}}` turns off a personal tool server |
+
+A model, provider, address or key named in any of these has no effect. `opencode -m`
+and an agent's own `model` fail with `Model not found` for anything outside the
+session. To use another model, start a session with it
+(`ai-session code --model <key> --agent`) and run the `eval` line again.
+
+Turn off personal tool servers (Model Context Protocol servers) for ai-session work.
+Each one is described to the model on every request, which makes every prompt longer.
 
 ### opencode on your laptop
 
@@ -93,15 +112,22 @@ turns opencode's tools off. The measured prompt drops from 15,122 to 2,006 token
 and a reply from about 2.5 minutes to 4 seconds. opencode can then answer questions
 but cannot read or edit files, so use this to check your setup, not for coding work.
 
-### If you have an `AGENTS.md` workaround file, delete it
+### Project instructions
+
+opencode reads `AGENTS.md` in your repository as standing instructions for the
+model. If there is no `AGENTS.md`, it reads `CLAUDE.md` instead. A file at
+`~/.config/opencode/AGENTS.md` applies to every project. Use these files for
+conventions, such as how to run the tests or which directories to leave alone.
+
+#### If you have an `AGENTS.md` workaround file, delete it
 
 Earlier instructions for this service asked for an `AGENTS.md` file in your
 repository root that told the model to spell out `<tool_call>` tags character by
 character. **That file now does harm: delete it.** Every available model produces
 tool calls on its own, and the service reads each model's format with the matching
 parser (`qwen3_coder` for `qwen3.8_27B`, job 53534097). A file that asks for a
-hand-written format tells the model to produce something else. `AGENTS.md` is still
-useful for ordinary project instructions. Only the tool-call workaround must go.
+hand-written format makes the model produce something else. Keep `AGENTS.md` for
+ordinary project instructions. Only the tool-call workaround must go.
 
 ### Run
 
