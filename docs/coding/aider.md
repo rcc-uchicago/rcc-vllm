@@ -31,19 +31,20 @@ need `eval "$(ai-session env)"`, `--model`, `--model-metadata-file`, or
 `--edit-format`. If no session is running, aider does not start and tells you to
 run `ai-session code` first.
 
-The settings (in `bin/ai-session`):
+The service sets these values (`bin/ai-session`):
 
-| Setting | Value | Purpose |
+| Setting | Value | Why |
 |---|---|---|
-| `OPENAI_API_BASE`, `OPENAI_API_KEY` | `http://localhost:<GW_PORT>/v1` and the session access key | A request without the key is refused with status 401. |
-| `AIDER_MODEL` | `openai/<model>` | Selects the served model. |
-| `AIDER_WEAK_MODEL` | `openai/<model>` | Keeps commit messages and history summaries on the local model. |
-| `AIDER_MODEL_METADATA_FILE` | `ai-session/aider_model_metadata.json` | Gives the context window: 32768 tokens, divided into 28000 of input and 4096 of output (`MAX_MODEL_LEN` in `ai-session/run_coding_agent.sh`). |
-| `AIDER_EDIT_FORMAT` | `diff` | Asks for edits as diffs, not whole-file rewrites. |
-| `AIDER_ANALYTICS_DISABLE` | `true` | Turns off aider's own usage reporting. See [Data location](../index.md#data-location). |
+| `OPENAI_API_BASE` | `http://localhost:<GW_PORT>/v1` | The address of your session's gateway. |
+| `OPENAI_API_KEY` | the session access key | The gateway refuses a request without it, with status 401. |
+| `AIDER_MODEL` | `openai/<model>` | The model your session serves. The `openai/` prefix means a server that accepts requests in OpenAI's format, not OpenAI's own servers. |
+| `AIDER_WEAK_MODEL` | `openai/<model>` | aider writes commit messages and chat-history summaries with this model. Its default is a commercial cloud model, so this keeps that text on the cluster. |
+| `AIDER_MODEL_METADATA_FILE` | `ai-session/aider_model_metadata.json` | The context window: 32768 tokens, with up to 28000 of input and 4096 of output (`MAX_MODEL_LEN` in `ai-session/run_coding_agent.sh`). |
+| `AIDER_EDIT_FORMAT` | `diff` | Edits sent as diffs use fewer tokens than whole-file rewrites. |
+| `AIDER_ANALYTICS_DISABLE` | `true` | aider does not send usage statistics to its developers. See [Data location](../index.md#data-location). |
 
-Options on the command line take precedence. For example, if diffs are rejected
-for a file, run `aider --edit-format whole`.
+To use a different model, stop the session and start a new one with
+`ai-session code --model <name>`. Do not change `AIDER_MODEL`.
 
 To run aider on your laptop, open the `ssh` tunnel printed in the READY box (see
 [Coding Sessions](overview.md#remote-access-from-your-laptop)) and give your own
@@ -51,6 +52,54 @@ aider installation the values `ai-session connect` prints.
 
 A processor-only (CPU) session (`ai-session code --cpu`) serves the 0.5B model
 `qwen2.5_0.5B`. It is enough to check your setup, but it produces poor edits.
+
+## Changing a setting
+
+aider ranks a command-line option above an environment variable, and a variable
+above `.aider.conf.yml`. It reads `.env` files after the service has set its
+values, and a value in a `.env` file replaces the service's.
+
+| To change it for | Put it in | Example |
+|---|---|---|
+| One run | an option on the command line | `aider --edit-format whole` |
+| One project | `.env` in the repository root | `AIDER_EDIT_FORMAT=whole` |
+| Every project | `~/.env`, or an alias in `~/.bashrc` | `alias aider='aider --edit-format whole'` |
+
+```bash
+# .env in the repository root
+AIDER_EDIT_FORMAT=whole
+```
+
+aider reads `.env` from your home folder, the git root, and the current folder,
+in that order. A later file wins. It offers to add `.env` to `.gitignore`.
+
+Three things have no effect on the seven settings above. The first is
+`export AIDER_EDIT_FORMAT=...` (or another of the seven) before you run `aider`,
+because `bin/aider` sets the variable again. The second is editing
+`~/.ai-session/env`, which is rewritten on every run. The third is setting any of
+them in `.aider.conf.yml`, which ranks below the variables.
+
+### Other options and project instructions
+
+For every other aider option, use `.aider.conf.yml`. aider looks for it in the
+current folder, the git root, and your home folder. To give the model standing
+instructions for a project, put them in a file such as `CONVENTIONS.md`. aider does
+not load such a file on its own, so name it with `read:` or run
+`aider --read CONVENTIONS.md`.
+
+```yaml
+# .aider.conf.yml in the repository root
+auto-commits: false
+read: CONVENTIONS.md
+```
+
+!!! warning "Keep `OPENAI_API_KEY`, `OPENAI_API_BASE` and `AIDER_MODEL` out of `.env` files"
+    Many projects already keep an `OPENAI_API_KEY` in `.env`, sometimes with an
+    `OPENAI_API_BASE`. aider loads them over the session's values. A different key
+    makes the gateway refuse every request with status 401. A different address
+    sends your code and prompts off the cluster, to whatever service it names. While
+    you use ai-session, remove these three from `.env` in your home folder, the
+    git root, and the folder you run `aider` from.
 
 ## In-session commands
 
