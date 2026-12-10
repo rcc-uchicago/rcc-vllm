@@ -66,23 +66,71 @@ using it on real work.
 
     The TOKEN USAGE box it prints includes Claude Code's requests.
 
-## What `ai-session claude` sets, and why your normal `claude` is unaffected
+## Settings
 
-The settings apply only to the one process that `ai-session claude` starts
-(`bin/ai-session`). Nothing is written to your shell, `~/.claude`, or your Claude
-Code settings files, so a later plain `claude` uses Anthropic with your own login.
+### What the service sets
 
-| Setting | Value | Purpose |
+`ai-session claude` starts Claude Code with these values for that one run
+(bin/ai-session). It writes nothing to your shell or to `~/.claude`.
+
+| Setting | Value | Why |
 |---|---|---|
-| `ANTHROPIC_BASE_URL` | `http://localhost:<GW_PORT>` | Sends requests to the session's gateway, not to Anthropic. |
-| `ANTHROPIC_AUTH_TOKEN` | the session access key | A request without it is refused. |
-| `ANTHROPIC_MODEL` | the session's model, e.g. `qwen3.8_27B` | Selects the served model. |
-| `CLAUDE_CODE_MAX_OUTPUT_TOKENS` | `4096` | Caps each reply, keeping prompt plus reply inside the 32768-token limit (`MAX_MODEL_LEN` in `ai-session/run_coding_agent.sh`). |
-| `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | `1` | Turns off Claude Code's non-essential network traffic. |
-| `--settings` | one model-picker entry, `<model> (ai-session)` | Shows the session model under its own name. |
-| `CLAUDE_CONFIG_DIR` | `~/.ai-session/claude` | Keeps your normal login, history, plugins, and hooks unused and unchanged. |
+| `ANTHROPIC_BASE_URL` | `http://localhost:<GW_PORT>` | Sends every request to your session, not to Anthropic. |
+| `ANTHROPIC_AUTH_TOKEN` | the session access key | The session refuses requests without it. |
+| `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` | the session model, e.g. `qwen3.8_27B` | Replies and Claude Code's small background tasks both go to the session model. |
+| `CLAUDE_CODE_MAX_OUTPUT_TOKENS` | `4096` | Keeps prompt plus reply inside the 32,768-token limit (`MAX_MODEL_LEN` in `ai-session/run_coding_agent.sh`). |
+| `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | `1` | Turns off Claude Code's background calls to Anthropic. |
+| `CLAUDE_CONFIG_DIR` | `~/.ai-session/claude` | A separate folder for settings and history, so your own login, plugins, and hooks stay untouched. |
+| model picker, via `--settings` | one entry, `<model> (ai-session)` | Shows the session model by name in `/model`. |
+| `--tools ""` | CPU sessions only | See [Running on a CPU session](#running-on-a-cpu-session). |
 
-Any `ANTHROPIC_API_KEY` in your environment is removed for that run.
+Any `ANTHROPIC_API_KEY` in your environment is removed for the run. A plain
+`claude` afterwards uses Anthropic with your own login.
+
+### Changing a setting
+
+- **One run.** Add Claude Code flags after `ai-session claude`. They are passed
+  through:
+
+    ```bash
+    ai-session claude --permission-mode plan
+    ```
+
+- **One project.** Put settings such as `permissions` in the repository's
+  `.claude/settings.json` (shared with the repository) or
+  `.claude/settings.local.json` (yours only).
+- **Every project.** Put them in `~/.ai-session/claude/settings.json`, the user
+  settings file for `ai-session claude` runs.
+
+Three things have no effect. Exporting a variable from the table before you run
+`ai-session claude` does nothing, because the command sets its own value. Editing
+`~/.claude/settings.json` changes only plain `claude`. Running `/login` does not
+replace the session key.
+
+!!! warning "Keep `ANTHROPIC_` variables out of settings files"
+    An `env` block in any settings file overrides the values in the table. This
+    applies to a repository's `.claude/settings.json`,
+    `.claude/settings.local.json`, and `~/.ai-session/claude/settings.json`.
+
+    - `ANTHROPIC_BASE_URL` sends your prompts and file contents to that address,
+      which can be off the cluster.
+    - `ANTHROPIC_AUTH_TOKEN` replaces the session key, and the session refuses
+      every request (see
+      [Claude Code says `Not logged in`](../troubleshooting.md#claude-code-says-not-logged-in)).
+
+    Before running `ai-session claude` in a repository you did not write, check it:
+
+    ```bash
+    grep -n ANTHROPIC_ .claude/settings*.json
+    ```
+
+### Project instructions
+
+Claude Code reads `CLAUDE.md` in the folder you start it from, as it does
+normally. Instructions meant for every project go in
+`~/.ai-session/claude/CLAUDE.md`. Your `~/.claude/CLAUDE.md` is not read. Each
+`CLAUDE.md` is sent with every request, so keep it short: prompt and reply share
+32,768 tokens.
 
 ## Running on a CPU session
 
