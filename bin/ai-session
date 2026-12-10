@@ -621,6 +621,10 @@ code    ai-session code    Qwen3.8 27B              coding with aider/opencode/C
 fast    ai-session fast    Qwen3 4B                 quick answers at the lowest cost
 cpu     ai-session chat --cpu  Qwen2.5 0.5B Instruct  no GPU: try the browser chat
         ai-session code --cpu                         or wire up opencode/aider (CPU node)
+
+other coding models (pass with --model):
+        ai-session code --model gemma4_31B   Gemma 4 31B         cheaper and faster; 2 x A40
+        ai-session code --model qwen3.6_35B  Qwen3.6 35B, 4-bit  fits on one A100
 Any preset accepts --model KEY to serve a different registered model.
 --cpu serves only qwen2.5_0.5B.
 EOF

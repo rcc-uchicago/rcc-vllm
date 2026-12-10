@@ -98,6 +98,8 @@ The default coding model thinks before it answers. Gemma-4-31B does not unless y
 ask it to, which makes it cheaper and faster for routine work, and it runs on A40,
 the least expensive GPU type here. Both accept images. See
 [Choosing between the two coding models](coding/overview.md#choosing-between-the-two-coding-models).
+`qwen3.6_35B` is a 4-bit copy of Qwen3.6-35B-A3B that fits on one A100, so it holds
+half the GPUs of the default; its coding score is not yet measured.
 
 The [Command Reference](reference.md#models) has the full model list, a
 [rough comparison with closed commercial models](reference.md#rough-capability-frame-of-reference),
