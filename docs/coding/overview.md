@@ -1,28 +1,27 @@
 # Coding Sessions
 
-A coding session serves a code-specialized language model on an RCC GPU node and
-connects it to a coding tool that reads and edits source code in your project folder or git
-repository. No prompt, file content, or completion leaves the cluster. The
-command-line tools (aider, opencode) run in the terminal where your code already
-lives, over SSH, with no graphical display needed and no copy of the repository
-on your laptop. A session holds its node (GPUs, or CPU cores for a
-[CPU session](#cpu-sessions)) from start until you stop it, busy or idle. Usage is
-reported to you as the tokens the session consumed, printed when you stop it (see
-[Billing and Service Units](../billing.md) for the policy behind it).
+A coding session runs a language model on an RCC compute node and connects it to a
+coding tool that reads and edits the code in your project folder. Prompts, file
+contents, and replies stay on the cluster. The terminal tools (aider, opencode) run
+over SSH where your code already lives, so you need no graphical display and no copy
+of the repository on your laptop.
 
-The command is `ai-session code`, the coding counterpart to the browser-chat
-`ai-session chat` on [Getting Started](../getting-started.md). The difference in
-shape: a coding tool is an interactive program you drive by hand, not a background
-server, so `ai-session code` starts the session and the gateway — the small
-always-on connection point the service runs on the login node — and then prints
-a short READY box telling you how to start a client, which you run yourself in the
-repository you want to edit. The default client is aider (which requires your project folder to have a git project); [Continue](continue.md),
-[opencode and Cline](opencode.md), and [Claude Code](claude-code.md) connect to the
-same endpoint. The pipeline is the
-same three pieces described on [AI Sessions on RCC](../index.md): a model server
-on a GPU node, the gateway (which gives every session one stable web address in
-the standard OpenAI API format that most AI tools can talk to, and records token
-counts), and your client.
+A session holds its node from start until you stop it, busy or idle. The node has
+graphics processors (GPUs), or only processor cores (CPUs) for a
+[CPU session](#cpu-sessions). When you stop the session it prints the tokens it
+consumed; [Billing and Service Units](../billing.md) explains the policy.
+
+The command is `ai-session code`. It is the coding counterpart of `ai-session chat`,
+described on [Getting Started](../getting-started.md). It starts the model and the
+gateway, a small program on the login node that gives your session one fixed web
+address and counts tokens. It then prints a READY box that tells you how to start a
+coding tool, which you run yourself in the repository you want to edit. The default
+tool is aider, which needs the folder to be a git repository.
+[Continue](continue.md), [opencode and Cline](opencode.md), and
+[Claude Code](claude-code.md) connect to the same address. The gateway accepts the
+OpenAI request format, which most coding tools can send.
+[AI Sessions on RCC](../index.md) describes how the model, the gateway, and your
+tool fit together.
 
 ## Quick Start
 
@@ -36,20 +35,20 @@ counts), and your client.
 
 ## Step 1: Start the session and gateway
 
-Run this **on the login node**, inside `tmux` or `screen`, so that an SSH
-disconnect does not take the connection point down with it:
+Run this on the login node, inside `tmux` or `screen`, so that a dropped SSH
+connection does not stop the gateway:
 
 ```bash
 ai-session code
 ```
 
-The command submits the model server to a GPU node, waits until the model is
-loaded (typically several minutes for the default 27B model), starts the gateway,
-and prints a READY box. Leave this terminal running.
+The command submits the model to a GPU node, waits until the model is loaded, starts
+the gateway, and prints a READY box. Loading the default 27B model typically takes
+several minutes. Leave this terminal running.
 
-Before the job is submitted it prints `usage is reported as the tokens this session
-consumes (shown when you stop it).` While the model loads, a banner says the
-session is not ready yet:
+Before the job is submitted the command prints `usage is reported as the tokens this
+session consumes (shown when you stop it).` While the model loads, a banner says the
+session is not ready:
 
 ```
 ==================================================================
@@ -62,21 +61,18 @@ session is not ready yet:
 ```
 
 Progress lines with the elapsed time follow, for example
-`[1:40] compiling and warming up the model ...`. The stages, in order, are:
-waiting for a compute node; loading the model weights; compiling and warming up
-the model; starting the API server; finishing start-up. If the model server stops
-while loading, start-up ends at once with the path of the server log rather than
-waiting out the time limit.
+`[1:40] compiling and warming up the model ...`. The stages are, in order: waiting
+for a compute node; loading the model weights; compiling and warming up the model;
+starting the API server; finishing start-up. If the model stops while loading,
+start-up ends at once and prints the path of the server log.
 
-Options: `--account NAME` and `--partition NAME` name the Slurm account and GPU
-partition to run under — required on your first session and then remembered in
-`~/.ai-session/config` (see [Getting Started](../getting-started.md#step-1-start-the-session));
-`--time HH:MM:SS` sets the session time limit (default `02:00:00`; the session
-ends after this even if you forget to stop it, which caps how long it can hold
-the node); `--model KEY` serves a different registered model; `--agent` enables
-native tool calling, required by [opencode and Cline](opencode.md) and by
-[Claude Code](claude-code.md) but not by aider or Continue; `--cpu` runs the
-session on a CPU-only node instead (see [CPU sessions](#cpu-sessions)).
+| Option | What it does |
+|---|---|
+| `--account NAME`, `--partition NAME` | The Slurm account and GPU partition to run under. Required on your first session, then remembered in `~/.ai-session/config` (see [Getting Started](../getting-started.md#step-1-start-the-session)). |
+| `--time HH:MM:SS` | The session time limit, default `02:00:00`. The session ends at this limit even if you forget to stop it. |
+| `--model KEY` | Runs a different model (see [Choosing a model](#choosing-a-model)). |
+| `--agent` | Lets the model call tools. [opencode and Cline](opencode.md) and [Claude Code](claude-code.md) require it; aider and Continue do not. |
+| `--cpu` | Runs the session on a node with no GPU (see [CPU sessions](#cpu-sessions)). |
 
 !!! warning "A running session holds its node whether or not you send requests"
     `ai-session code` reserves GPUs until the session ends. Stop it as soon as you
@@ -84,8 +80,8 @@ session on a CPU-only node instead (see [CPU sessions](#cpu-sessions)).
 
 ### Is it ready? `ai-session status`
 
-`ai-session status` is the ready flag. Run it from any terminal on the same login
-node; it costs nothing. It prints one of:
+Run `ai-session status` from any terminal on the same login node. It costs nothing
+and prints one of:
 
 ```
 session: STARTING -- compiling and warming up the model (1:40 elapsed).
@@ -102,7 +98,7 @@ session: FAILED -- the model server stopped while loading.
   log: <path to the server log>
 ```
 
-Verification — the start command ends with a READY box of this form:
+When the session is ready, the start command ends with a READY box of this form:
 
 ```
 ================ READY -- coding session: qwen3.8_27B ================
@@ -134,8 +130,8 @@ instead, see [Troubleshooting](../troubleshooting.md).
 
 ## Step 2: Run the coding tool
 
-Open a second terminal, change into the git repository you want to edit, and
-start a client. No configuration file is needed for aider or opencode:
+Open a second terminal, change into the git repository you want to edit, and start a
+client. aider and opencode need no configuration file:
 
 ```bash
 cd /path/to/your/repo
@@ -149,106 +145,106 @@ eval "$(ai-session env)"
 opencode
 ```
 
-aider requires the working directory to be inside a git repository; run
-`git init` first if necessary. Per-client setup and usage:
+aider must run inside a git repository; run `git init` first if necessary. Each
+client has its own page:
 
-- [aider](aider.md) — the default; terminal REPL, edits files as text diffs.
-- [Continue (VS Code and JetBrains)](continue.md) — in-editor chat and edit/apply.
-- [opencode and Cline (Tool-Calling Agents)](opencode.md) — autonomous agents;
-  require the session to be started with `ai-session code --agent`.
-- [Claude Code](claude-code.md) — `ai-session claude` runs Claude Code against
-  the session's model.
+| Client | What it is |
+|---|---|
+| [aider](aider.md) | The default. A terminal program that edits files as text changes. |
+| [Continue (VS Code and JetBrains)](continue.md) | Chat and editing inside your editor. |
+| [opencode and Cline (Tool-Calling Agents)](opencode.md) | Agents that act on their own. They require a session started with `ai-session code --agent`. |
+| [Claude Code](claude-code.md) | `ai-session claude` runs Claude Code against the session's model. |
 
-Before running any autonomous agent, read
-[Agent responsibilities and risks](agents.md): an agent acts with your full
-cluster permissions, can read anything you can read (including shared project
-directories), and its actions and the node time it uses are your responsibility.
+Before you run an agent, read [Agent responsibilities and risks](agents.md). An agent
+acts with your full cluster permissions and can read anything you can read, including
+shared project directories. Its actions and the node time it uses are your
+responsibility.
 
-To run the tool on your laptop instead of the login node, first open the SSH
-tunnel (next section).
+To run the tool on your laptop, first open the SSH tunnel described under
+[Remote access from your laptop](#remote-access-from-your-laptop).
 
-Verification — **on the login node**, confirm the connection point answers
-before starting the client (exits 0 when healthy):
+To check the gateway before you start a client, run this on the login node. It
+exits 0 when the gateway is healthy. Replace `<GW_PORT>` with the port printed at
+start:
 
 ```bash
 curl -sf "http://127.0.0.1:<GW_PORT>/__gateway/health"
 ```
 
-- Replace `<GW_PORT>` with the port printed at start.
-
 ## Step 3: Stop the session
 
-Run this **on the login node** the moment you stop working:
+Run this on the login node as soon as you stop working:
 
 ```bash
 ai-session stop
 ```
 
-It meters the session, releases the node, shuts down the connection point,
-deletes the access key, and prints a TOKEN USAGE box as its last output: the
-model and where it ran (for example `4 x a100 GPU` or `cpu`), tokens in, out, and
-total, the number of requests, the job id, and the path of the receipt file
-written under your state directory. `ai-session receipt` prints the newest box
-again. No SU figure is printed. `ai-session stop` and `ai-session status` hold no
-node themselves; only the running session does.
+It counts the session's usage, releases the node, stops the gateway, and deletes the
+access key. Its last output is a TOKEN USAGE box: the model and where it ran (for
+example `4 x a100 GPU` or `cpu`), tokens in, out, and total, the number of requests,
+the job id, and the path of the receipt file written under your state directory.
+`ai-session receipt` prints the newest box again. No service unit figure is printed.
+`ai-session stop` and `ai-session status` hold no node themselves.
 
-Verification — `ai-session status` afterwards reports no session running and no
-access key set.
+Afterwards, `ai-session status` reports no session running and no access key set.
 
 ## Connection parameters
 
-Every client uses the same four values. After the session is up, one command loads
+Every client uses the same four values. Once the session is up, one command loads
 them into your shell:
 
 ```bash
 eval "$(ai-session env)"
 ```
 
-This sets `AISESSION_BASE_URL`, `AISESSION_API_KEY`, `AISESSION_MODEL`, and
-`AISESSION_DEVICE` (`gpu` or `cpu`); `OPENCODE_CONFIG_CONTENT`, an inline opencode
-configuration, so opencode needs no `opencode.json`; and `OPENAI_API_BASE`,
-`OPENAI_API_KEY`, and `AIDER_*` settings for aider. The same lines are written to
-`~/.ai-session/env` (mode 600). Note that it replaces any `OPENAI_API_KEY` you had in
-that shell with the session key. Run it again after each new session start; the
-key changes every time. `ai-session connect` prints the literal values and
-ready-to-paste setup for every client.
+It sets `AISESSION_BASE_URL`, `AISESSION_API_KEY`, `AISESSION_MODEL`, and
+`AISESSION_DEVICE` (`gpu` or `cpu`) for any client. For opencode it sets
+`OPENCODE_CONFIG_CONTENT`, a complete configuration, so no `opencode.json` is
+needed. For aider it sets `OPENAI_API_BASE`, `OPENAI_API_KEY`, and `AIDER_*`
+settings. The same lines are written to `~/.ai-session/env` (mode 600). All of this
+is defined in `bin/ai-session`.
+
+**The command replaces any `OPENAI_API_KEY` you had in that shell with the session
+key.** Run it again after each new session, because the key changes every time.
+`ai-session connect` prints the literal values, ready to paste into any client.
 
 | Parameter | Value |
 |---|---|
-| Base URL | `$AISESSION_BASE_URL` — `http://localhost:<GW_PORT>/v1`; the port is derived from your numeric user ID (`8400 + UID % 90`), so it differs per user |
+| Base URL | `$AISESSION_BASE_URL` — `http://localhost:<GW_PORT>/v1`. The port is computed from your numeric user ID (`8400 + UID % 90`, set in `bin/ai-session`), so it differs per user. |
 | API key | `$AISESSION_API_KEY` — the session access key (see below) |
 | Model name | `qwen3.8_27B` (default), or `gemma4_31B` / `qwen2.5_72B` / `qwen3_4b`, or `qwen2.5_0.5B` on a CPU session; must equal the model you started |
 | Context window | 32768 tokens for coding sessions (8192 for chat sessions) |
 
-The model name is the identifier the server exposes. Clients that route through
-litellm (aider, Continue) prefix it with `openai/` to select the standard
-format, for example `openai/qwen3.8_27B`.
+The model name is the name the session answers to. aider and Continue put `openai/`
+in front of it to select the OpenAI request format, for example
+`openai/qwen3.8_27B`.
 
 ### The session access key
 
-Starting a session mints a random access key, and every request to the session
-must carry it. `ai-session code` prints it in the READY block and saves it,
-readable only by you, at `<state-dir>/logs/gateway/session_key` (mode 600);
-`ai-session connect` and `ai-session status` (first six characters only) also show
-it. `eval "$(ai-session env)"` loads it as `AISESSION_API_KEY`; aider and
-`ai-session claude` load it themselves. Use it as the API key in every client.
+Each session creates a random access key, and every request must carry it. A request
+without the key is refused with HTTP 401 (set in `ai-session/gateway.py`). Use the
+key as the API key in every client.
 
-Because the connection point binds to `127.0.0.1` and accepts only requests
-carrying the key, no one else on the shared login node can use your session by
-accident, and you can deliberately share it with your lab: give a labmate the
-key, have them open their own
-tunnel to your `GW_PORT`, and set the key as the API key in their client. All of
-their usage is recorded under you, the starter — one key per session, no per-person split. A
-request without the key is refused with HTTP 401. `ai-session stop` deletes the key
-file, so the key stops working when the session ends and the next start mints a
-fresh one. Only a gateway RCC staff start by hand with no key configured is
-keyless, in which case any non-empty string works.
+The READY box and `ai-session connect` print the key, and `ai-session status` shows
+its first six characters. It is saved, readable only by you, at
+`<state-dir>/logs/gateway/session_key` (mode 600). `eval "$(ai-session env)"` loads
+it as `AISESSION_API_KEY`; aider and `ai-session claude` load it themselves.
+
+The gateway listens only on `127.0.0.1` and requires the key, so nobody else on the
+shared login node can use your session by accident. To share it on purpose, give a
+labmate the key. They open their own tunnel to your `GW_PORT` and set the key as the
+API key in their client. All of their usage is recorded under you: there is one key
+per session and no split by person.
+
+`ai-session stop` deletes the key file, so the key stops working when the session
+ends. The next session creates a new one. One exception: a gateway that RCC staff
+start by hand with no key configured accepts any non-empty string.
 
 ## Remote access from your laptop
 
-The connection point listens on `127.0.0.1:<GW_PORT>` on the login node where you
-started the session, so a client on your laptop needs a forwarded port. Run this
-**on your local machine** and leave it running:
+The gateway listens on `127.0.0.1:<GW_PORT>` on the login node where you started the
+session, so a client on your laptop reaches it through an SSH tunnel. Run this on
+your local machine and leave it running:
 
 ```bash
 ssh -N -L <GW_PORT>:localhost:<GW_PORT> <cnetid>@<login-node>.rcc.uchicago.edu
@@ -256,54 +252,60 @@ ssh -N -L <GW_PORT>:localhost:<GW_PORT> <cnetid>@<login-node>.rcc.uchicago.edu
 
 - Replace `<GW_PORT>` with the port printed at start (both occurrences).
 - Replace `<cnetid>` with your CNetID.
-- Replace `<login-node>` with the login node named in the start output; the
-  tunnel must target that node, not an arbitrary one.
+- Replace `<login-node>` with the login node named in the start output. The tunnel
+  must target that node, not any other.
 
-`ai-session code` prints a ready-made tunnel command in the READY box with the
-node filled in — the same single-connection form, with `-f` added so the tunnel
-backgrounds itself once connected. Open it only after the READY box appears
-(or `ai-session status` reports `READY`), then copy the client settings from
-`ai-session connect`. Only if your network cannot reach the named login node directly, jump
-through the round-robin alias as a fallback (this authenticates twice):
-`ssh -N -L <GW_PORT>:localhost:<GW_PORT> -J <cnetid>@midway3.rcc.uchicago.edu <cnetid>@<login-node>`.
-The client on your laptop then uses `http://localhost:<GW_PORT>/v1` as
-its base URL. When the client runs on a login node, no tunnel is needed; use the
-same `localhost` URL directly. For what an SSH tunnel is and how to debug one, see
-[Getting Started](../getting-started.md).
+The READY box prints this command with the node filled in and with `-f` added, which
+sends the tunnel to the background once it connects. Open the tunnel only after the
+READY box appears or `ai-session status` reports `READY`. Then copy the client
+settings from `ai-session connect`. The client on your laptop uses
+`http://localhost:<GW_PORT>/v1` as its base URL.
+
+If your network cannot reach the named login node directly, go through the general
+login address instead. This asks you to authenticate twice:
+
+```bash
+ssh -N -L <GW_PORT>:localhost:<GW_PORT> -J <cnetid>@midway3.rcc.uchicago.edu <cnetid>@<login-node>
+```
+
+A client that runs on the login node needs no tunnel and uses the same `localhost`
+URL. [Getting Started](../getting-started.md) explains what an SSH tunnel is and how
+to debug one.
 
 ## Choosing a model
 
-The `code` preset serves `qwen3.8_27B` (Qwen3.8-27B). Three other served models are
-reachable with `--model`:
+`ai-session code` runs `qwen3.8_27B` (Qwen3.8-27B) unless you pass `--model`. Three
+other models are available:
 
-- `ai-session code --model gemma4_31B` — the second coding option, and the cheapest capable
-  one. See [Choosing between the two coding models](#choosing-between-the-two-coding-models).
-- `ai-session code --model qwen3_4b` — the small model, for debugging, quick questions, or
-  simple edits. It holds one GPU at the 1.0 SU/h floor, and it is the cheapest option for
-  `--agent` clients and MCP tools (see [opencode and Cline](opencode.md) and
-  [Agent responsibilities](agents.md)).
-- `ai-session code --model qwen2.5_72B` — the general 72B model, for mixed code-and-prose
-  work or when the larger general model is specifically wanted. It is also the model behind
-  the web interface.
+| Command | When to use it |
+|---|---|
+| `ai-session code --model gemma4_31B` | The second coding model and the cheapest capable one. See [Choosing between the two coding models](#choosing-between-the-two-coding-models). |
+| `ai-session code --model qwen3_4b` | The small model, for debugging, quick questions, or simple edits. It holds one GPU at a floor of 1.0 service units per hour. It is the cheapest choice for `--agent` clients and Model Context Protocol tool servers (see [opencode and Cline](opencode.md) and [Agent responsibilities](agents.md)). |
+| `ai-session code --model qwen2.5_72B` | The general 72B model, for mixed code and prose, or when you specifically want the larger general model. It is also the model behind the web chat page. |
 
-The right GPU configuration is chosen for you in each case.
+The service picks the right GPU configuration for each model.
 
-| Model key | Parameters | GPUs it runs on | Prefill (tok/s) | Decode (tok/s) | Reservation floor |
+| Model key | Parameters | GPUs it runs on | Prompt reading (tokens per second) | Reply writing (tokens per second) | Reservation floor (service units per hour) |
 |---|---|---:|---:|---:|---:|
-| `qwen3_4b` (cheapest; debugging, simple edits, tool calling) | 4B | 1 x A100-80GB | 22167 | 5114 | 1.0 SU/h |
-| `qwen3.8_27B` (default; thinking model, accepts images) | 27.8B | 2 x A100 | — | — | 2.0 SU/h |
-| `gemma4_31B` (alternative; thinking off by default) | 30.7B | 2 x A40 | 2301 | 349 | 1.0 SU/h |
-| `gemma4_31B` (on A100 40GB — slower *and* dearer, see below) | 30.7B | 2 x A100 | 3337 | 336 | 2.0 SU/h |
-| `qwen2.5_72B` | 72B | 4 x A100-80GB | 2914 | 1191 | 4.0 SU/h |
+| `qwen3_4b` (cheapest; debugging, simple edits, tool calling) | 4B | 1 x A100-80GB | 22167 | 5114 | 1.0 |
+| `qwen3.8_27B` (default; thinking model, accepts images) | 27.8B | 2 x A100 | — | — | 2.0 |
+| `gemma4_31B` (alternative; thinking off by default) | 30.7B | 2 x A40 | 2301 | 349 | 1.0 |
+| `gemma4_31B` (on A100 40GB, slower and more expensive, see below) | 30.7B | 2 x A100 | 3337 | 336 | 2.0 |
+| `qwen2.5_72B` | 72B | 4 x A100-80GB | 2914 | 1191 | 4.0 |
 
-Throughput figures are aggregate, measured by the billing benchmark at concurrency
-64 over prefill-heavy, decode-heavy, and balanced request mixes.
-They are the basis of the per-token charge, not the latency one user perceives
-(next section). The reservation floor is the minimum charge for a session — the
-GPU-type weight times the number of GPUs times the hours held; a session bills the
-larger of the metered token work and this floor. The canonical rate table and the
-full formula are on [Billing and Service Units](../billing.md). Advanced serving
-overrides are handled by RCC staff; ask them, or see the staff guide in the repository.
+The speeds are the measured rates in `billing/rate_table.json`. Each is a total
+across 64 simultaneous requests, over three request mixes: long prompts, long
+replies, and balanced. They set the charge per token. They are not the speed one
+person sees, which is given under
+[Context window and prompt sizing](#context-window-and-prompt-sizing).
+
+The reservation floor is the minimum charge for a session: the weight of the GPU
+type, times the number of GPUs, times the hours held (weights set in
+`billing/billing_policy.yaml`). A session is charged the larger of its token work and
+this floor. On a GPU type with no measured rate for the model, a session is charged
+the floor only. [Billing and Service Units](../billing.md) has the full rate table
+and formula, and covers this case. RCC staff handle other serving settings; ask them, or see the staff
+guide in the repository.
 
 !!! warning "Each of these reserves GPUs until you stop the session"
     The session holds its GPUs from the moment it starts, busy or idle. Stop with
@@ -311,128 +313,132 @@ overrides are handled by RCC staff; ask them, or see the staff guide in the repo
 
 ### Choosing between the two coding models
 
-Both are Apache-2.0, both handle tool calling, both accept images. They differ in how they
-spend your GPU time.
+Both models carry the Apache-2.0 licence, call tools, and accept images. They differ
+in how they spend your GPU time.
 
 | | `qwen3.8_27B` (default) | `gemma4_31B` |
 |---|---|---|
-| size | 27.8B, 51.8 GiB | 30.7B, 58.3 GiB |
-| thinking | **on by default** (`reasoning_effort` low/medium/xhigh) | **off by default**, opt-in |
-| runs on | A100, H100 | A40, A100 |
-| cheapest floor | 2.0 SU/h (2 × A100) | **1.0 SU/h** (2 × A40) |
-| our code benchmark | 50.0% | **66.7%** |
+| Size | 27.8B, 51.8 GiB | 30.7B, 58.3 GiB |
+| Thinking before answering | on by default (`reasoning_effort` low/medium/xhigh) | off by default, on request |
+| Runs on | A100, H100 | A40, A100 |
+| Cheapest floor | 2.0 service units per hour (2 × A100) | 1.0 service units per hour (2 × A40) |
+| Our coding benchmark | 50.0% | 66.7% |
 
-**Start with the default.** `qwen3.8_27B` is the `code` preset and reasons before answering,
-which suits hard problems.
+Start with `qwen3.8_27B`. It reasons before it answers, which suits hard problems.
 
-**Reach for `gemma4_31B`** when you want cheaper, faster turnaround. It scored higher on our
-own frozen coding benchmark and its A40 configuration is the least expensive way to run a
-capable coding model here.
+Choose `gemma4_31B` when you want cheaper, faster replies. It scored higher on our
+coding benchmark, and on A40 cards it is the least expensive capable coding model
+here.
 
 !!! warning "The two benchmark figures are not like-for-like"
-    Both were measured on the same frozen 60-problem subset with the same harness and the
-    same greedy decode — but with thinking *disabled*. That is Gemma's own default mode; it
-    is not Qwen's, whose default is `reasoning_effort: xhigh`. So 50.0% is a lower bound for
-    `qwen3.8_27B` and the 16.7-point gap flatters Gemma. Wherever you see the two numbers
-    together, read them with this caveat.
+    Both models answered the same fixed set of 60 problems under the same settings,
+    with thinking turned off. That is Gemma's default but not Qwen's, which
+    defaults to `reasoning_effort: xhigh`. So 50.0% is a lower bound for
+    `qwen3.8_27B`, and the 16.7-point gap favours Gemma. Read the two numbers
+    together with this caveat wherever they appear. Source: `CHANGELOG.md`, entries
+    of 2026-08-19 and 2026-08-20 (Gemma: jobs 53546905 and 53554776, scored in job
+    53554777; Qwen: job 53496745).
 
 !!! tip "For `gemma4_31B`, prefer A40 over A100 — it is faster *and* cheaper"
-    This inverts the usual ordering, so it is worth stating plainly. Measured at TP=2:
+    This is the reverse of the usual ordering. Measured with the model split across
+    two GPUs (A40 in job 53710675, A100 in job 53707470, recorded in `CHANGELOG.md`
+    and `billing/rate_table.json`):
 
     | | 2 × A40 | 2 × A100 40GB |
     |---|---|---|
-    | decode | **349 tok/s** | 336 tok/s |
-    | KV cache | **9.17 GiB** (51,325 tokens) | 4.71 GiB (26,342 tokens) |
-    | cost per 1k output tokens | **0.000797 SU** | 0.001652 SU |
-    | reservation floor | **1.0 SU/h** | 2.0 SU/h |
+    | Reply writing | 349 tokens per second | 336 tokens per second |
+    | Memory left for requests in progress | 9.17 GiB (51,325 tokens) | 4.71 GiB (26,342 tokens) |
+    | Cost per 1k output tokens | 0.000797 service units | 0.001652 service units |
+    | Reservation floor | 1.0 service units per hour | 2.0 service units per hour |
 
-    An A40 card is 46 GiB against a 40 GiB A100, and this model needs 30.4 GiB per GPU — so
-    the A40 has roughly double the room left for cache. That lets it keep more requests in
-    flight, which more than offsets its slower silicon. Combined with half the GPU-tier
-    charge, A40 works out **2.1× cheaper per token**. Pass `CONSTRAINT=a40` to pin it.
+    An A40 card has 46 GiB of memory and this A100 has 40 GiB. The model needs
+    30.4 GiB per GPU, so the A40 has about twice the memory left over. It can
+    therefore work on more requests at once, which more than makes up for its
+    slower chip. The A40 also carries half the GPU-type charge. Together these make
+    the A40 2.1× cheaper per token. Pass `CONSTRAINT=a40` to require it.
 
 ```bash
 ai-session code --model gemma4_31B
 ```
 
-Gemma can think if you ask it to, per request:
+Gemma thinks only if you ask it to, per request:
 
 ```json
 {"chat_template_kwargs": {"enable_thinking": true}}
 ```
 
-We measured what that costs: **5–12× the tokens and 5–12× the wall time**, with no
-improvement on the two problems we tried. Under GPU-time billing that is a 5–12× cost
-multiplier, so leave it off unless a problem genuinely needs it.
+**Thinking costs 5–12× the tokens and 5–12× the wall time**, with no improvement on
+the two problems we tried (measured in job 53587542, recorded in `CHANGELOG.md`).
+Because a session is charged for the time it holds its GPUs, that is a 5–12×
+increase in cost. Leave thinking off unless a problem needs it.
 
 !!! note "`qwen3.8_27B`: floor billing, and a word about thinking"
-    The coding default has a measured rate for the H100 tier but not for A100, which
-    is where it runs by default. Until an A100 record is measured, its sessions bill the
-    **reservation floor** for the GPUs held — 2.0 SU/hour — with no token-metered
-    component. Budget on wall-clock, not on tokens.
+    The default model has a measured rate on H100 but not on A100, where it runs by
+    default (`billing/rate_table.json` has no A100 row for it). Until that rate is
+    measured, its sessions are charged the reservation floor for the GPUs held,
+    2.0 service units per hour, with no charge per token. Budget by the clock, not
+    by tokens.
 
-    Separately: this model thinks by default at `reasoning_effort: xhigh`, which can
-    generate a large number of reasoning tokens and hold the GPU longer than you expect.
-    Pass `low` or `medium` for routine edits; keep `xhigh` for genuinely hard problems.
+    This model thinks by default at `reasoning_effort: xhigh`. That can produce many
+    reasoning tokens and hold the GPUs longer than you expect. Pass `low` or
+    `medium` for routine edits and keep `xhigh` for hard problems.
 
 ## CPU sessions
 
-`--cpu` runs a session on a CPU-only node and holds no GPU. It serves one model
-only, the 0.5-billion-parameter `qwen2.5_0.5B` (Qwen2.5-0.5B-Instruct); any other
-`--model` is refused, and so is `--lora`. Give a CPU-only partition (`amd` or
-`caslake`) with `--partition` the first time; it is remembered in
-`~/.ai-session/config` separately from your GPU partition.
+`--cpu` runs a session on a node with no GPU. It runs one model only, the
+0.5-billion-parameter `qwen2.5_0.5B` (Qwen2.5-0.5B-Instruct). Any other `--model`
+is refused, and so is `--lora`. Name a partition without GPUs (`amd` or `caslake`)
+with `--partition` the first time. It is remembered in `~/.ai-session/config`
+separately from your GPU partition.
 
 ```bash
 ai-session code --cpu --partition amd            # for aider
 ai-session code --cpu --agent --partition amd    # for opencode or Claude Code
 ```
 
-Measured on `amd` (16 cores, vLLM 0.26.0 CPU build): the model is ready about 2 to
+Measured on `amd` (16 cores, vLLM 0.26.0 CPU build), the model is ready about 2 to
 3 minutes after the job starts. Clients connect exactly as on a GPU session.
 
-A CPU session is for trying the service and checking that a client is wired up
-correctly, not for coding work: a 0.5B model produces poor edits and cannot use
-tools reliably. For the same reason opencode and Claude Code run on a CPU session
-with their tools turned off, because the tool definitions are most of their prompt
-and a CPU node reads prompts slowly:
+Use a CPU session to try the service and to check that a client is set up correctly,
+not for coding work. A 0.5B model produces poor edits and cannot use tools reliably.
+opencode and Claude Code therefore run on a CPU session with their tools turned off
+(set in `bin/ai-session`). The tool descriptions make up most of their prompt, and a
+CPU node reads prompts slowly:
 
 | Client | Prompt with tools | Prompt without tools | Reply with tools | Reply without tools |
 |---|---:|---:|---:|---:|
 | opencode | 15,122 tokens | 2,006 tokens | about 2.5 min | 4 s |
 | Claude Code | 15,000–24,000 tokens | 5,859 tokens | 229 s | 32 s |
 
-A CPU session also holds its node until you stop it; stop it with `ai-session stop`,
-which prints the same TOKEN USAGE box.
+A CPU session also holds its node until you stop it. `ai-session stop` prints the
+same TOKEN USAGE box.
 
 ## Context window and prompt sizing
 
-Coding sessions serve a 32768-token context, within the native context length of
-every coding model offered. Chat sessions default
-to 8192.
+The context window is the most text, counted in tokens, that the model can hold at
+once: your prompt plus its reply. Coding sessions provide 32768 tokens (set in
+`ai-session/run_coding_agent.sh`), which every coding model offered supports. Chat
+sessions default to 8192.
 
-The aider metadata file declares the split as 28000 input tokens and 4096 output
-tokens, leaving headroom so that prompt plus generated tokens cannot exceed
-32768. If your added files exceed the input budget, aider reports the prompt as
-too long; see [Troubleshooting](../troubleshooting.md).
+aider divides the window into 28000 input tokens and 4096 output tokens (set in
+`ai-session/aider_model_metadata.json`), so that a prompt plus its reply cannot
+exceed 32768. If the files you add exceed the input share, aider reports the prompt
+as too long; see [Troubleshooting](../troubleshooting.md).
 
-Single-stream generation latency on a two-GPU coding session is on the order of tens
-of milliseconds per output token — roughly 15 to 30 tokens per second as perceived by one
-interactive user. The aggregate throughput figures in the table above are much higher
-because they sum across 64 concurrent requests.
+One person working alone on a two-GPU coding session sees roughly 15 to 30 tokens
+per second, or tens of milliseconds per output token. The speeds in the model table
+above are much higher because they add up 64 simultaneous requests.
 
 ## Build your own agent
 
-The listed clients are not the only way to use a session. Because every session
-exposes the OpenAI chat-completions protocol at the session URL, you can write
-your own agent in any framework that speaks the standard format (PydanticAI,
-LangGraph, smolagents, or the OpenAI Agents SDK), pointing it at
-`$AISESSION_BASE_URL` with
-`$AISESSION_API_KEY` as the API key and a served model name. A runnable,
-self-contained PydanticAI example ships with the service; the
-[Build your own agent](agents.md#build-your-own-agent) section walks through it.
+Every session accepts the OpenAI chat request format, so you can write your own
+agent in any framework that sends it: PydanticAI, LangGraph, smolagents, or the
+OpenAI Agents SDK. Point the framework at `$AISESSION_BASE_URL`, pass
+`$AISESSION_API_KEY` as the API key, and name the model the session runs.
+[Build your own agent](agents.md#build-your-own-agent) walks through a runnable
+PydanticAI example that ships with the service.
 
-Every served model populates `tool_calls` correctly, so any of them works as the reasoning
-engine for a tool-calling agent; pick on capability and cost as above. Before running an
-autonomous agent, read [Agent responsibilities and risks](agents.md): it acts with your full
-cluster permissions and its actions are your responsibility.
+Every available model returns tool calls in the `tool_calls` field, so any of them
+can drive such an agent. This was verified for `qwen3.8_27B` in job 53534097 and for
+`gemma4_31B` in job 53544725, both noted in `ai-session/server.py`. Before you run
+one, read [Agent responsibilities and risks](agents.md).

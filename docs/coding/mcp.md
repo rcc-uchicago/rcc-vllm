@@ -1,36 +1,34 @@
-# MCP Servers (Job Queue and SU Usage)
+# MCP Servers (Job Queue and Service Unit Usage)
 
-The Model Context Protocol (MCP) is a standard way for a coding agent to expose
-extra tools to the language model it drives. An MCP server is a small program the
-agent launches; it advertises a fixed set of named tools with typed arguments, and
-when the model decides to call one, the agent runs it and feeds the result back
-into the conversation. The transport used here is stdio: the agent starts the
-server as a subprocess and exchanges newline-delimited JSON-RPC messages with it on
-standard input and output. Because the agent starts the server as one of your
-processes, an MCP server runs with your own cluster permissions and sees exactly
-what you would see from a login-node shell.
+The Model Context Protocol is a standard way for a coding agent to offer extra
+tools to the language model it runs. The tools come from a small program, called a
+tool server on this page. The server lists a fixed set of named tools. When the
+model asks for one, the agent runs it and passes the result back to the model. The
+agent starts the server as one of your own processes and exchanges lines of JSON
+with it over standard input and output. The server therefore has your cluster
+permissions and sees what you would see from a shell on the login node.
 
-This service ships two read-only MCP servers so an agent can answer operational
-questions about your work without your having to leave the editor:
+The service ships two tool servers. Both only read; neither changes anything. They
+let an agent answer questions about your jobs and usage without your leaving the
+editor.
 
 | Server | Started as | Tools | Answers |
 |---|---|---|---|
-| Job queue | `ai-session mcp run jobs` | `my_jobs`, `job_detail`, `partition_info` | Is my session (or any job of mine) running, queued, or finished? What happened to job N? Which parts of the cluster are free? |
-| SU usage | `ai-session mcp run usage` | `my_usage`, `my_sessions` | How many Service Units have I been billed, by model and GPU type? What were my individual billed sessions? |
+| Job queue | `ai-session mcp run jobs` | `my_jobs`, `job_detail`, `partition_info` | Is my session, or any job of mine, running, queued, or finished? What happened to job N? Which parts of the cluster are free? |
+| Service unit usage | `ai-session mcp run usage` | `my_usage`, `my_sessions` | How many service units have I been charged, by model and type of graphics processor (GPU)? What were my individual charged sessions? |
 
-The job-queue server queries the cluster's job scheduler (Slurm) on your behalf —
-that is its purpose, so the scheduler's read-only query commands appear by name in
-the tables below. You do not need to know or run those commands yourself; the
-agent does, through the server.
+The job-queue server asks Slurm, the cluster's job scheduler, on your behalf. The
+tables below name the Slurm commands it runs. You do not run them yourself.
 
-Both servers are built on the official MCP SDK and already installed;
-`module load ai-session` is the only setup. `ai-session mcp run ...` starts them
-with the right interpreter and the right settings, so an agent's configuration
-never contains an install path.
+Both servers are already installed, and `module load ai-session` is the only setup.
+They are built on the official Model Context Protocol library, the `mcp` package
+pinned in `ai-session/mcp/requirements.txt`. `ai-session mcp run ...` starts a
+server with the right Python and settings, so an agent's configuration never
+contains an install path.
 
 ## What each server exposes
 
-Job-queue server, all queries scoped to you:
+The job-queue server (`ai-session/mcp/slurm_mcp.py`) limits every query to you:
 
 | Tool | Argument | Underlying query |
 |---|---|---|
@@ -38,54 +36,58 @@ Job-queue server, all queries scoped to you:
 | `job_detail` | `job_id` (required, e.g. `12345` or array task `12345_6`) | `sacct -j <id>`, after verifying you own the job |
 | `partition_info` | `partition` (optional, e.g. `gpu` or `gpu,beagle3`) | `sinfo` |
 
-SU-usage server, reading the billing artifacts:
+The usage server (`ai-session/mcp/su_usage_mcp.py`) reads your billing records:
 
 | Tool | Argument | Reads |
 |---|---|---|
 | `my_usage` | `since` (optional, `YYYY-MM-DD`) | your `*_summary.json` receipts, plus the central ledger if you can read it |
 | `my_sessions` | `since` (optional, `YYYY-MM-DD`) | same sources, one row per billed session |
 
-`my_usage` returns your total billed SU with a breakdown by model and by GPU type;
-`my_sessions` lists each session's id, model, GPU type, hours held, SU, and
-billing basis. Both draw from your per-session receipts and, only if the
-filesystem lets you read it, the staff-only central billing ledger. A normal user
-cannot read that ledger; the server detects this and answers from your receipts
-alone rather than failing. A session that appears in both sources is counted once.
+`my_usage` returns your total charged service units, broken down by model and by GPU
+type. `my_sessions` lists each session's id, model, GPU type, hours held, service
+units, and the basis of the charge.
 
-!!! note "SU here, tokens at stop"
+Both tools read your per-session receipts. They also read the central billing
+ledger, but only if the file system lets you. That ledger is for staff, and an
+ordinary user cannot read it. In that case the server answers from your receipts
+alone and does not fail. A session found in both places is counted once.
+
+!!! note "Service units here, tokens at stop"
     `ai-session stop` and `ai-session receipt` print only the tokens a session
-    consumed. The SU figure is still computed and kept in the same per-session
-    receipt (`~/.ai-session/state/logs/usage/<user>_<jobid>_<ts>_summary.json`);
-    this server reads it from there.
+    consumed. The service unit figure is still computed and kept in the same
+    per-session receipt
+    (`~/.ai-session/state/logs/usage/<user>_<jobid>_<ts>_summary.json`). The usage
+    server reads it from there.
 
 ## Security model
 
-These servers are deliberately narrow:
+The servers are narrow by design. Each rule below is enforced in the two source
+files named above.
 
-- They run only read-only queries. No job-cancelling, job-submitting, or
-  state-changing command is reachable. There is no general "run this command"
+- They run only queries that read. No command that cancels a job, submits a job,
+  or changes anything can be reached, and there is no general "run this command"
   tool.
-- No argument is ever placed into a shell string. Every command is built as an
-  argument list and executed without a shell, so shell metacharacters have no
+- No argument is ever placed in a shell command line. Each command is built as a
+  list of arguments and run without a shell, so shell special characters have no
   effect.
-- Arguments are validated against fixed patterns before anything runs. A `job_id`
-  must match `^[0-9_]+$`; a value such as `1; cancel 999` fails the pattern and the
-  call is refused before any process starts. A `since` date must match
+- Arguments are checked against fixed patterns before anything runs. A `job_id`
+  must match `^[0-9_]+$`. A value such as `1; cancel 999` fails the pattern and
+  the call is refused before any process starts. A `since` date must match
   `^\d{4}-\d{2}-\d{2}$`.
-- `job_detail` verifies that the job's accounting owner is you before returning any
-  detail; a job you do not own is reported as not found.
-- The SU tools filter rows to your own username and rely on filesystem permissions
-  for everything else; they never read another user's data that the OS would not
-  already let you read.
+- `job_detail` confirms that you own the job before it returns anything. A job you
+  do not own is reported as not found.
+- The usage tools keep only rows with your own username and otherwise rely on file
+  permissions. They never read data that the system would not already let you
+  read.
 
 ## Enable them in opencode
 
-`ai-session mcp config` prints the block below at any time. opencode itself needs
-no configuration file (`eval "$(ai-session env)"` supplies the connection; see
-[opencode and Cline](opencode.md)), so the MCP servers are the one thing you add
-by hand: put the block in an `opencode.json` in your repository root, or merge it
-into the `mcp` block of an existing one. opencode merges that file with the inline
-configuration the `eval` line loads.
+`ai-session mcp config` prints the block below at any time. opencode itself needs no
+configuration file, because `eval "$(ai-session env)"` supplies the connection (see
+[opencode and Cline](opencode.md)). The tool servers are the one thing you add by
+hand. Put the block in an `opencode.json` in your repository root, or merge it into
+the `mcp` block of an existing one. opencode combines that file with the settings
+the `eval` line loads.
 
 ```json title="opencode.json (mcp block)"
 {
@@ -104,37 +106,37 @@ configuration the `eval` line loads.
 }
 ```
 
-Start opencode from a shell in which you have run `module load ai-session` (so
-that the `ai-session` command is found) and `eval "$(ai-session env)"`. There is
-nothing else to configure: the servers locate your billing receipts automatically,
-including when your sessions use a custom state directory.
+Start opencode from a shell in which you have run `module load ai-session`, so that
+the `ai-session` command is found, and `eval "$(ai-session env)"`. Nothing else
+needs configuring. The servers find your billing receipts themselves, including when
+your sessions use a custom state directory.
 
-Other MCP-capable agents (for example Cline, or Claude Code) take the same two
-facts — command `ai-session`, arguments `mcp run jobs` (or `mcp run usage`) — in
-whatever form their configuration uses to declare a local stdio server.
+Other agents that support the protocol, such as Cline or Claude Code, take the same
+two facts in their own configuration format: the command `ai-session` and the
+arguments `mcp run jobs` or `mcp run usage`.
 
 ## Serve a model that can call tools
 
-An MCP tool is invoked through the model's native tool calling, so the session must serve a
-model that emits tool calls reliably, and it must be started with tool calling enabled.
-Every served model qualifies: the coding default `qwen3.8_27B` is the recommended choice,
-and `gemma4_31B`, `qwen2.5_72B`, and `qwen3_4b` all work. Start the session with `--agent`:
+The model reaches these tools through tool calling, in which it replies with a
+structured request to run a named function. The session must be started with tool
+calling turned on. Every available model can do it. The coding default `qwen3.8_27B`
+is the recommended choice, and `gemma4_31B`, `qwen2.5_72B`, and `qwen3_4b` all work.
+Start the session with `--agent`:
 
 ```bash
 ai-session code --agent
 ```
 
-Add `--model KEY` to serve one of the others. A CPU session (`--cpu`) is not
-suitable: opencode and Claude Code run there with tools turned off, so MCP tools
-are not offered to the model.
+Add `--model KEY` to run one of the others. A session started with `--cpu` is not
+suitable. opencode and Claude Code run there with tools turned off, so these tools
+are never offered to the model.
 
 ## Check a server by hand
 
-You can drive either server over stdio without an agent to confirm it responds.
-The following completes the initialize handshake and lists the usage tools. The
-trailing `sleep` keeps the input pipe open a moment so the server flushes its last
-reply before the pipe closes (a normal MCP client holds the connection open, so it
-never needs this):
+You can test either server without an agent. The following completes the opening
+exchange and lists the usage tools. The trailing `sleep` keeps the input open for a
+moment so the server can send its last reply. A real client holds the connection
+open and does not need it.
 
 ```bash
 { printf '%s\n' \
@@ -145,15 +147,14 @@ never needs this):
 ```
 
 Replace `usage` with `jobs` to check the job-queue server. Each line of output is
-one JSON-RPC response; the `tools/list` response enumerates the tools the agent
-will see. (The `notifications/initialized` line is required: the server answers
-`tools/list` only after the initialize handshake is complete.)
+one reply. The `tools/list` reply names the tools the agent will see. The
+`notifications/initialized` line is required: the server answers `tools/list` only
+after the opening exchange is complete.
 
 ## Responsibilities
 
-An agent that can query your jobs and usage is still an agent taking actions on your
-behalf. Before you enable any MCP server, read
-[Agent responsibilities and risks](agents.md), which covers what the model is and is
-not allowed to do and how to keep an agent session under control. For how the
-billed numbers these tools report are computed, see
-[Billing and Service Units](../billing.md).
+An agent that can query your jobs and usage is still acting for you. Before you
+enable any tool server, read [Agent responsibilities and risks](agents.md). It
+covers what the model may and may not do and how to keep an agent under control.
+[Billing and Service Units](../billing.md) explains how the charges these tools
+report are computed.

@@ -1,45 +1,44 @@
 # Using Your Own Fine-Tuned Model
 
-If you have fine-tuned one of the served models with LoRA (the common
-parameter-efficient method; tools such as Hugging Face PEFT, Axolotl,
-LLaMA-Factory, and Unsloth all produce it), a session can serve your adapter
-alongside the base model. You choose per request which one answers: requests
-that name your adapter get the fine-tuned behavior, requests that name the base
-model get the stock model. Nothing about the rest of the workflow changes —
-same commands, same URL, same key, same token-usage report at stop.
+If you have fine-tuned one of the served models with low-rank adaptation (LoRA), a
+session can serve your adapter alongside the base model. An adapter is the small set
+of extra weights that this method produces; Hugging Face PEFT, Axolotl, LLaMA-Factory,
+and Unsloth all write one. You choose per request which model answers: a request that
+names your adapter gets the fine-tuned model, and a request that names the base model
+gets the original. The commands, address, key, and token-usage report stay the same.
 
-The service does not run the fine-tuning itself yet; you train elsewhere (for
-example on your own GPU allocation) and bring the resulting adapter directory.
-For a worked example of producing that adapter — dataset format, training script,
-and submission — see [Fine-Tuning a Model on Your Own Data](fine-tuning.md).
+The service does not run the fine-tuning. You train elsewhere, for example on your own
+allocation, and bring the adapter directory. For a worked example with dataset format,
+training script, and submission, see
+[Fine-Tuning a Model on Your Own Data](fine-tuning.md).
 
 ## What you need
 
-1. **An adapter directory** containing `adapter_config.json` and the adapter
-   weights (`adapter_model.safetensors` or `adapter_model.bin`). This is what a
-   PEFT `save_pretrained` call writes. A full fine-tune (a directory of
-   multi-gigabyte `model-*.safetensors` shards without `adapter_config.json`)
-   is not an adapter and cannot be loaded this way.
-2. The directory must be **on project or scratch storage** and readable by you
-   from GPU nodes (not only from your laptop). An absolute path is required.
-3. The adapter must have been **trained on the same base model the session
-   serves**. An adapter trained on Qwen3.8-27B belongs in a `code`
-   session; one trained on Qwen2.5-72B-Instruct belongs in a `chat` session.
-   The start command warns if the adapter's recorded base does not match, but
-   it cannot verify quality — a mismatched adapter usually produces poor
-   output rather than an error.
+1. An adapter directory containing `adapter_config.json` and the adapter weights
+   (`adapter_model.safetensors` or `adapter_model.bin`). This is what a PEFT
+   `save_pretrained` call writes. A full fine-tune, which is a directory of
+   multi-gigabyte `model-*.safetensors` files without `adapter_config.json`, is not
+   an adapter and cannot be loaded this way.
+2. The directory must be on project or scratch storage, readable by you from the
+   compute nodes and not only from your laptop. An absolute path is required.
+3. The adapter must have been trained on the same base model the session serves. An
+   adapter trained on Qwen3.8-27B belongs in a `code` session; one trained on
+   Qwen2.5-72B-Instruct belongs in a `chat` session. The start command warns if the
+   base model recorded in the adapter does not match (checked in `bin/ai-session`).
+   It cannot check quality: a mismatched adapter usually produces poor output rather
+   than an error.
 
 ## Start a session with your adapter
 
-Add `--lora NAME=PATH` to any start command. `NAME` is the model name you will
-type in your client; choose something short and memorable.
+Add `--lora NAME=PATH` to any start command. `NAME` is the model name you will type
+in your client, so keep it short.
 
 ```bash
 ai-session code --lora myft=/project/<pi>/adapters/my-coder-adapter
 ```
 
-The option is repeatable, so several colleagues' adapters (or several
-checkpoints of one training run) can be served in the same session:
+The option is repeatable, so one session can serve several colleagues' adapters or
+several checkpoints of one training run:
 
 ```bash
 ai-session code \
@@ -47,21 +46,22 @@ ai-session code \
   --lora run4=/project/<pi>/adapters/run4
 ```
 
-The adapter set is fixed for the life of the session; to add or swap one, stop
-and start again. Every adapter is validated before anything is reserved, so a
-typo in a path fails immediately, before any GPU is reserved.
+The set of adapters is fixed for the life of the session. To add or swap one, stop
+and start again. Every adapter is checked before anything is reserved, so a mistyped
+path fails immediately.
 
 ## Use it
 
-Wherever a client asks for a model name, give the adapter's `NAME` instead of
-the base model's:
+Wherever a client asks for a model name, give the adapter's `NAME` instead of the
+base model's.
 
-- **Browser chat:** the adapter appears in the model picker next to the base
-  model; select it.
-- **aider:** `aider --model openai/myft` (the flag overrides the session's base
-  model; everything else is loaded automatically, as on the
-  [aider page](coding/aider.md)).
-- **A script:**
+In browser chat, the adapter appears in the model picker next to the base model.
+
+In aider, run `aider --model openai/myft`. The flag overrides the session's base
+model, and everything else is loaded automatically, as on the
+[aider page](coding/aider.md).
+
+In a script:
 
 ```bash
 eval "$(ai-session env)"
@@ -70,19 +70,23 @@ curl -s "$AISESSION_BASE_URL/chat/completions" \
   -d '{"model": "myft", "messages": [{"role": "user", "content": "Hello"}]}'
 ```
 
-Requests that keep the base model's name (for example `qwen3.8_27B`)
-are answered by the unmodified base model, in the same session, on the same
-GPUs — useful for A/B-comparing your fine-tune against stock behavior.
+Requests that keep the base model's name (for example `qwen3.8_27B`) are answered by
+the unmodified base model, in the same session, on the same hardware. This lets you
+compare your fine-tune with the original side by side.
 
 ## Cost
 
-A session with adapters holds the same GPUs as one without, and `ai-session stop`
-reports its tokens in the same way (requests to the adapter and to the base model
-are counted together). Serving an adapter adds a small per-request overhead but
-reserves no additional GPUs. The Service Unit policy that RCC staff record is on
-[Billing and Service Units](billing.md).
+A session with adapters holds the same graphics processors (GPUs) as one without.
+`ai-session stop` reports its tokens in the same way, counting requests to the
+adapter and to the base model together. Serving an adapter adds a small overhead to
+each request. The service unit policy that Research Computing Center (RCC) staff
+record is on [Billing and Service Units](billing.md).
 
 ## Limits
+
+The adapter check in `bin/ai-session` enforces the format, rank, and path limits and
+refuses `--lora` with `--cpu`. A base model that does not match produces a warning,
+not a refusal.
 
 | Limit | Value |
 |---|---|
@@ -90,9 +94,9 @@ reserves no additional GPUs. The Service Unit policy that RCC staff record is on
 | LoRA rank (`r`) | up to 256 |
 | Base model | must match the model the session serves |
 | Changing adapters | fixed per session; restart to change |
-| CPU sessions | not supported; `--lora` is refused with `--cpu` |
+| Sessions without a GPU | not supported; `--lora` is refused with `--cpu` |
 | Path | absolute, on project/scratch storage, no spaces |
 
-If your adapter exceeds these limits (a higher rank, a full fine-tune, a
-different base model), contact RCC staff — see
-[the FAQ](faq.md#who-runs-this-and-how-do-i-get-help).
+If your adapter exceeds these limits (a higher rank, a full fine-tune, a different
+base model), contact RCC staff; see
+[Who runs this, and how do I get help?](faq.md#who-runs-this-and-how-do-i-get-help).
